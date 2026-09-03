@@ -40,6 +40,37 @@ describe('applyFeePolicy (M-13b)', () => {
     expect(applyFeePolicy({ carrierFeeVnd: 30_000, subtotalVnd: 0, freeOverVnd: 0 }).freeShipping).toBe(false);
     expect(applyFeePolicy({ carrierFeeVnd: 30_000, subtotalVnd: 9e9, freeOverVnd: null }).freeShipping).toBe(false);
   });
+
+  describe('freeAlways — khách không bao giờ trả phí ship', () => {
+    it('miễn phí kể cả đơn giá trị nhỏ và không có ngưỡng', () => {
+      const r = applyFeePolicy({ carrierFeeVnd: 45_000, subtotalVnd: 1_000, freeAlways: true });
+      expect(r.customerFeeVnd).toBe(0);
+      expect(r.freeShipping).toBe(true);
+      expect(r.shopBearsVnd).toBe(45_000);
+    });
+
+    it('thắng cả ngưỡng chưa đạt lẫn trợ giá', () => {
+      const r = applyFeePolicy({
+        carrierFeeVnd: 45_000, subtotalVnd: 10_000,
+        freeOverVnd: 500_000, subsidyVnd: 5_000, freeAlways: true,
+      });
+      expect(r.customerFeeVnd).toBe(0);
+      expect(r.shopBearsVnd).toBe(45_000);
+    });
+
+    it('vẫn giữ nguyên cước GHN để hiện giá gạch ngang và tính lãi/lỗ', () => {
+      // Nếu carrierFeeVnd bị đặt về 0 thì storefront không còn gì để gạch ngang,
+      // và báo cáo margin sẽ tưởng vận chuyển không tốn đồng nào.
+      const r = applyFeePolicy({ carrierFeeVnd: 45_500, subtotalVnd: 200_000, freeAlways: true });
+      expect(r.carrierFeeVnd).toBe(45_500);
+    });
+
+    it('freeAlways=false thì quay lại quy tắc cũ', () => {
+      const r = applyFeePolicy({ carrierFeeVnd: 36_000, subtotalVnd: 100_000, freeAlways: false });
+      expect(r.freeShipping).toBe(false);
+      expect(r.customerFeeVnd).toBe(36_000);
+    });
+  });
 });
 
 describe('quoteBlockedReason', () => {

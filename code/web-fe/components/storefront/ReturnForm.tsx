@@ -6,6 +6,7 @@ import { X, Upload } from 'lucide-react';
 import type { Order } from '@/lib/types';
 import { ordersApi, uploadReturnPhoto } from '@/lib/api';
 import { auth } from '@/lib/auth';
+import { useT } from '@/lib/i18n/LocaleProvider';
 import Button from '@/components/ui/Button';
 
 interface LineState {
@@ -21,8 +22,24 @@ interface LineState {
  *
  * Chỉ nhận hàng lỗi nên MỖI món trả bắt buộc có ảnh + lý do (khớp BR-R2 phía
  * server). Trả theo từng món: khách chọn món, số lượng, đính ảnh.
+ *
+ * `embedded` bỏ khung thẻ + tiêu đề khi form nằm trong modal — modal đã có sẵn
+ * viền và tiêu đề riêng, lặp lại sẽ thành hai lớp khung lồng nhau.
  */
-export default function ReturnForm({ order, onDone }: { order: Order; onDone: () => void }) {
+export default function ReturnForm({
+  order,
+  onDone,
+  onCancel,
+  embedded = false,
+}: {
+  order: Order;
+  /** Gửi thành công. */
+  onDone: () => void;
+  /** Đóng form mà không gửi. Mặc định dùng chung với onDone. */
+  onCancel?: () => void;
+  embedded?: boolean;
+}) {
+  const { t } = useT();
   const [lines, setLines] = useState<Record<number, LineState>>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -43,7 +60,7 @@ export default function ReturnForm({ order, onDone }: { order: Order; onDone: ()
       update(id, { photoUrls: [...cur.photoUrls, url], uploading: false });
     } catch (err: unknown) {
       update(id, { uploading: false });
-      toast.error(err instanceof Error ? err.message : 'Tải ảnh thất bại.');
+      toast.error(err instanceof Error ? err.message : t('return.photoUploadFailed'));
     }
   }
 
@@ -57,27 +74,29 @@ export default function ReturnForm({ order, onDone }: { order: Order; onDone: ()
         return { orderItemId: it.id, quantity: l.quantity, reason: l.reason, photoUrls: l.photoUrls };
       });
 
-    if (items.length === 0) return toast.error('Chọn ít nhất một món để trả.');
-    if (items.some((i) => i.photoUrls.length === 0)) return toast.error('Mỗi món trả phải có ít nhất một ảnh.');
-    if (items.some((i) => !i.reason.trim())) return toast.error('Nhập lý do cho mỗi món trả.');
+    if (items.length === 0) return toast.error(t('return.selectAtLeastOne'));
+    if (items.some((i) => i.photoUrls.length === 0)) return toast.error(t('return.photoRequired'));
+    if (items.some((i) => !i.reason.trim())) return toast.error(t('return.reasonRequired'));
 
     setSubmitting(true);
     try {
       await ordersApi.createReturn(token, order.id, { type: 'defective', items });
-      toast.success('Đã gửi yêu cầu trả hàng, chờ cửa hàng duyệt.');
+      toast.success(t('return.submitted'));
       onDone();
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Gửi yêu cầu thất bại.');
+      toast.error(err instanceof Error ? err.message : t('return.submitFailed'));
     } finally {
       setSubmitting(false);
     }
   }
 
+  const dismiss = onCancel ?? onDone;
+
   return (
-    <div className="mt-6 rounded-xl border border-border bg-surface p-5">
-      <h2 className="font-serif text-xl font-bold text-text mb-1">Trả hàng lỗi / sai</h2>
+    <div className={embedded ? '' : 'mt-6 rounded-xl border border-border bg-surface p-5'}>
+      {!embedded && <h2 className="font-serif text-xl font-bold text-text mb-1">{t('return.title')}</h2>}
       <p className="text-sm text-text-muted mb-4">
-        Chỉ nhận hàng lỗi hoặc giao sai, trong vòng 7 ngày kể từ khi nhận. Mỗi món cần ảnh và lý do.
+        {t('return.policy')}
       </p>
 
       <div className="divide-y divide-border">
@@ -92,13 +111,13 @@ export default function ReturnForm({ order, onDone }: { order: Order; onDone: ()
                   onChange={(e) => update(it.id, { selected: e.target.checked })}
                 />
                 <span className="font-medium text-text">{it.productNameAtPurchase}</span>
-                <span className="text-sm text-text-muted">{it.variantNameAtPurchase} · đã mua {it.quantity}</span>
+                <span className="text-sm text-text-muted">{it.variantNameAtPurchase} · {t('return.purchasedCount', { count: it.quantity })}</span>
               </label>
 
               {l.selected && (
                 <div className="mt-3 pl-6 space-y-2">
                   <div className="flex items-center gap-2 text-sm">
-                    <span className="text-text-muted">Số lượng trả:</span>
+                    <span className="text-text-muted">{t('return.quantityLabel')}</span>
                     <input
                       type="number" min={1} max={it.quantity} value={l.quantity}
                       onChange={(e) => update(it.id, { quantity: Math.max(1, Math.min(it.quantity, Number(e.target.value) || 1)) })}
@@ -106,7 +125,7 @@ export default function ReturnForm({ order, onDone }: { order: Order; onDone: ()
                     />
                   </div>
                   <input
-                    type="text" placeholder="Lý do (vd: vỡ, sai mẫu…)" value={l.reason}
+                    type="text" placeholder={t('return.reasonPlaceholder')} value={l.reason}
                     onChange={(e) => update(it.id, { reason: e.target.value })}
                     className="w-full px-3 py-2 border border-border rounded-md bg-surface text-text text-sm"
                   />
@@ -114,7 +133,7 @@ export default function ReturnForm({ order, onDone }: { order: Order; onDone: ()
                     {l.photoUrls.map((url) => (
                       <div key={url} className="relative">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={url} alt="bằng chứng" className="h-14 w-14 object-cover rounded-md border border-border" />
+                        <img src={url} alt={t('return.evidenceAlt')} className="h-14 w-14 object-cover rounded-md border border-border" />
                         <button
                           type="button"
                           onClick={() => update(it.id, { photoUrls: l.photoUrls.filter((u) => u !== url) })}
@@ -139,9 +158,9 @@ export default function ReturnForm({ order, onDone }: { order: Order; onDone: ()
 
       <div className="mt-4 flex gap-3">
         <Button size="sm" onClick={submit} disabled={submitting}>
-          {submitting ? 'Đang gửi…' : 'Gửi yêu cầu trả'}
+          {submitting ? t('return.sending') : t('return.submitCta')}
         </Button>
-        <Button size="sm" variant="outline" onClick={onDone} disabled={submitting}>Huỷ</Button>
+        <Button size="sm" variant="outline" onClick={dismiss} disabled={submitting}>{t('common.cancel')}</Button>
       </div>
     </div>
   );

@@ -1,12 +1,26 @@
 # CLAUDE.md — Declay Store
 
+Ground truth for AI agents working in this repo. Verified against the code on **2026-08-09**.
+When this file and the code disagree, the code wins — and the file should be corrected.
+
+Companion docs: [`AGENTS.md`](./AGENTS.md) (quick reference), `../docs/business-analysis/` (BRD/SRS,
+gap analysis, work plan, UAT), `../docs/DEPLOYMENT.md`.
+
+---
+
 ## Project Purpose
 
-Declay Store is an e-commerce platform for selling handmade figures. It has three surfaces:
+Declay Store is an e-commerce platform for handmade figures, sold both domestically (Vietnam) and
+internationally. Three surfaces:
 
-- **Storefront** (`web-fe`, route group `(storefront)`): Customer-facing shop — product browsing, cart, checkout, order history, blog, careers page, and an AI chatbot for read-only customer support (product Q&A, order status, shipping info).
-- **Admin Dashboard** (`web-fe`, route group `(admin)`): Internal management UI (same Next.js app, protected routes) with product/category/order/article/job management, sales analytics, and an AI Assistant that can take write actions (create products, publish articles, update orders) via chat.
-- **API** (`web-api`): Express + TypeScript REST backend powering both surfaces.
+- **Storefront** (`web-fe`, route groups `(storefront)` + `(auth)`) — catalogue, cart, checkout,
+  order tracking, returns, wishlist, blog (Journals), careers, AI chatbot + live chat with staff.
+- **Admin dashboard** (`web-fe`, `app/admin/(protected)`) — 19 management screens plus an AI
+  assistant that can take write actions through tool use.
+- **API** (`web-api`) — Express + TypeScript REST backend serving both surfaces, 41 feature modules.
+
+Guests are first-class: they can browse, add to cart, check out, look up an order and use live chat
+without an account (identified by an `X-Guest-Session` header / `declay_guest` cookie).
 
 ---
 
@@ -14,269 +28,491 @@ Declay Store is an e-commerce platform for selling handmade figures. It has thre
 
 ```
 code/
-├── web-api/          # Express + TypeScript backend
+├── web-api/                    # Express + TypeScript backend
 │   ├── src/
-│   │   ├── modules/  # Feature modules (auth, user, address, article, product, ...)
-│   │   ├── middlewares/
-│   │   ├── config/   # env, sequelize, redis, passport
-│   │   └── utils/    # response helpers, jwt, http-error
-│   ├── migrations/   # Sequelize migrations (run these, don't sync in prod)
-│   ├── seeders/
-│   └── docker-compose.yml
-└── web-fe/           # Next.js 16 + React 19 + Tailwind v4 frontend
-    └── app/
-        ├── (storefront)/  # Customer-facing pages
-        └── (admin)/       # Admin dashboard pages (auth-gated layout)
+│   │   ├── app.ts              # Express app assembly (middleware order matters — see below)
+│   │   ├── server.ts           # Boot: DB, Redis, queues, HTTP listen
+│   │   ├── config/             # env.ts, sequelize.ts, redis.ts, passport-google.ts
+│   │   ├── lib/                # Cross-cutting infra: queues, email, claude, logger, pricing, storage
+│   │   ├── middlewares/        # auth, admin, validate, cache, rate-limit, audit, error-handler
+│   │   ├── modules/            # 41 feature modules (see Module Pattern)
+│   │   ├── routes/index.ts     # Single place where every router is mounted
+│   │   ├── types/
+│   │   └── utils/              # response.ts, http-error.ts, jwt.ts
+│   ├── migrations/             # 36 numbered migrations, each a .js + .sql pair
+│   ├── scripts/                # migrate.js + operational scripts (GHN, VNPay, data import)
+│   ├── seeders/seed.js
+│   ├── vitest.config.ts        # unit
+│   ├── vitest.integration.config.ts
+│   └── docker-compose.yml      # Postgres 15 + Redis 7
+└── web-fe/                     # Next.js 16 + React 19 + Tailwind v4
+    ├── app/
+    │   ├── (auth)/             # login, register, verify-email, reset-password, OAuth callback
+    │   ├── (storefront)/       # customer pages
+    │   └── admin/              # /admin/login (public) + (protected)/ (auth-gated)
+    ├── components/{ui,storefront,admin}/
+    └── lib/                    # api.ts, auth.ts, sse.ts, admin-table.ts, i18n/, cart/
 ```
+
+Two module directories are **empty placeholders**: `modules/admin/` and `modules/role/`. Do not
+assume they contain anything; role logic lives in `middlewares/admin.middleware.ts`.
 
 ---
 
 ## Tech Stack
 
-| Layer | Technology |
-|---|---|
-| Backend runtime | Node.js + TypeScript (ES2021) |
-| Backend framework | Express 4 |
-| Database | PostgreSQL 15 (Docker, port 5431) |
-| ORM | Sequelize 6 |
-| Cache | Redis 7 (Docker, port 6378) via ioredis |
-| Auth (customer) | JWT (access + refresh tokens), Passport Google OAuth 2.0 |
-| Auth (admin) | JWT with separate `admin_users` table |
-| Validation | Zod 4 |
-| Payment | Stripe (online only — no COD) |
-| Frontend | Next.js 16 (App Router), React 19 |
-| Styling | Tailwind CSS v4 |
-| Package manager | npm (both workspaces) |
-| AI | Claude API (Anthropic SDK) with prompt caching |
+| Layer | Technology | Notes |
+|---|---|---|
+| Backend runtime | Node.js ≥ 20 + TypeScript 5 | path alias `@/*` → `src/*` (via `tsconfig-paths`) |
+| Backend framework | Express 4 | helmet, cors, morgan, express-session |
+| Database | PostgreSQL 15 (Docker) | host port **5431** |
+| ORM | Sequelize 6 | `underscored: true` — camelCase in code, snake_case in DB |
+| Cache / pub-sub / queues | Redis 7 (Docker) via ioredis | host port **6378** |
+| Background jobs | BullMQ 5 | 5 queues, see Background Jobs |
+| Validation | Zod 4 | |
+| Auth | JWT access+refresh (customer), separate JWT (admin), Passport Google OAuth 2.0 | |
+| Payments | Stripe, VNPay, bank transfer (VietQR), COD | region-gated, see Payments |
+| Shipping | GHN (domestic), Easyship (international), mock provider | `modules/shipping-provider/` |
+| File storage | Cloudinary | |
+| Email | Nodemailer over SMTP, queued via BullMQ | |
+| AI | `@anthropic-ai/sdk` | model per surface, configurable via env |
+| Frontend | Next.js 16 (App Router), React 19, Tailwind v4 | Radix UI primitives, lucide-react, sonner |
+| Tests | Vitest + supertest (backend only) | frontend has **no** test setup yet |
 
 ---
 
-## Domain Model Overview
-
-### Users vs Admins
-- **Customers** use the `users` table (email/password + Google OAuth).
-- **Admins** live in a **separate `admin_users` table** with separate auth flow. Do not conflate the two.
-- Admin routes use a separate `adminAuthMiddleware` (to be created) that reads the admin JWT.
-
-### Products & Variants
-- A **Product** is the parent figure (name, description, category, base info).
-- A **ProductVariant** is a child record with its own `price`, `stock`, and `images[]`.
-- Example: "Dragon Figure" → variants "Small Edition" (¥30, 50 units, 3 images) and "Limited Edition" (¥80, 10 units, 5 images).
-- Never put price/stock directly on the Product — always on the variant.
-
-### Orders & Payments
-- Payment is **Stripe only** (no COD). An order is not created until Stripe confirms payment.
-- Order status lifecycle: `pending_payment → paid → processing → shipped → delivered → cancelled`.
-- Integrate Stripe Webhooks to update order status server-side — never trust client-side confirmation.
-
-### Careers
-- **Job** entity: title, description, requirements, location, isOpen, timestamps.
-- **Application** entity: jobId (FK), applicantName, email, cvUrl (uploaded file), coverLetter, status (`received / reviewing / interview / hired / rejected`), timestamps.
-- Admin can manage job listings and update application statuses.
-
-### Articles / Blog
-- `articles` table already exists (id, title, content, slug, authorId, views).
-- Admin creates/edits/publishes articles. Storefront shows the public list.
-
----
-
-## Key Architecture Decisions
-
-### Module pattern (backend)
-Every feature lives in `src/modules/<name>/` with exactly these files:
-
-```
-<name>.entity.ts      # Sequelize model definition
-<name>.interface.ts   # TypeScript interfaces / types
-<name>.validate.ts    # Zod schemas for request validation
-<name>.service.ts     # Business logic (no Express types here)
-<name>.controller.ts  # HTTP handlers — call service, return response
-<name>.route.ts       # Express Router, wires middleware + controller
-```
-
-Services must not import Express types. Controllers must not contain business logic. Keep this separation strict when adding features.
-
-### Standard API response shape
-All responses go through `utils/response.ts`. Always use `sendSuccess()` and `sendError()` — never call `res.json()` directly.
-
-```ts
-sendSuccess(res, data, message?, meta?)   // 200
-sendError(res, message, statusCode?, errorCode?)
-```
-
-### Error handling
-Throw `AppError` from `utils/http-error.ts` in services. The central `error-handler.ts` middleware catches it and formats the response. Never swallow errors silently.
-
-```ts
-throw new AppError('Not found', 404, 'RESOURCE_NOT_FOUND');
-```
-
-### Validation middleware
-Use the `validate` middleware with a Zod schema in routes — never validate inside controllers or services.
-
-```ts
-router.post('/', validate(createProductSchema), controller.create);
-```
-
-### Caching
-Use `cacheMiddleware(ttl)` on GET routes that return stable data. Cache keys are auto-generated from the route path + user context. Invalidate related cache keys in the service when data mutates.
-
-Available TTLs: `CacheTTL.FIVE_MIN`, `TEN_MIN`, `THIRTY_MIN`, `ONE_HOUR`.
-
-### Authentication
-- Customer routes: `authMiddleware` — verifies Bearer JWT, attaches `req.user` (`userId`, `email`).
-- Admin routes: `adminAuthMiddleware` — verifies a separate admin JWT signed with a different secret, attaches `req.admin` (`adminId`, `email`, `role`).
-- Never reuse the customer auth middleware on admin routes.
-
-### Database
-- **Development**: Docker Compose brings up Postgres and Redis. Run `docker-compose up -d` from `web-api/`.
-- **Migrations**: Use Sequelize CLI migrations in `/migrations/`. Never use `sync({ force: true })` or `alter: true` in production. Write a migration for every schema change.
-- **Models**: Define associations in the entity file and also register them in the Sequelize init if needed.
-
-### Frontend
-- Uses Next.js App Router (`app/` directory).
-- All customer pages go under `app/(storefront)/`.
-- All admin pages go under `app/(admin)/` with a layout that enforces admin authentication.
-- API calls from the frontend use the base URL from `NEXT_PUBLIC_API_URL` env var.
-- Visual style: **warm/artisan** — earthy tones, textured backgrounds, feels handcrafted. Match this in all UI work.
-
----
-
-## AI Feature Design
-
-### Storefront Chatbot (read-only)
-- Client component floating widget in the `(storefront)` layout.
-- Streams responses from `POST /api/chat`.
-- Backend proxies to Claude API.
-- System prompt context: product catalogue, policies, FAQ. **Cannot write to the DB.**
-- Enable prompt caching on the system prompt (it's long and stable).
-
-### Admin AI Assistant (write-enabled)
-- Client component in the `(admin)` layout sidebar.
-- Streams from `POST /api/admin/assistant`.
-- System prompt context: full admin context — product list, order queue, draft articles, job listings.
-- Supports **tool use**: the assistant can call internal service functions (create product, publish article, update order status, etc.) via Claude's tool-use API.
-- Always confirm destructive actions (delete, status change) with the admin before executing.
-
----
-
-## Coding Conventions
-
-### TypeScript
-- Strict mode is on — no `any`, no type assertions unless unavoidable.
-- Define request/response shapes in `*.interface.ts`; reuse them in controllers and services.
-- Use path alias `@/*` (maps to `src/*` in web-api, `app/*` in web-fe).
-
-### Naming
-- Files: `kebab-case` (e.g., `product-variant.service.ts`)
-- Classes and types: `PascalCase`
-- Functions and variables: `camelCase`
-- Database columns: `camelCase` in Sequelize models, mapped to `snake_case` in Postgres via `underscored: true`
-- Route paths: lowercase, hyphenated (e.g., `/api/product-variants`)
-
-### Comments
-Write comments only when the **why** is non-obvious. Never describe what the code does — the types and names do that.
-
-### No test framework yet
-There is currently no test setup. When adding tests, use Vitest (backend) and React Testing Library (frontend) — do not introduce Jest.
-
----
-
-## Environment Setup
+## Local Development
 
 ```bash
-# Start infrastructure
-cd web-api && docker-compose up -d
+# 1. Infrastructure
+cd web-api && docker-compose up -d      # Postgres :5431, Redis :6378
 
-# Backend
+# 2. Backend
 cd web-api
-cp .env.example .env   # fill in secrets
+cp .env.example .env                    # fill in secrets
 npm install
-npm run dev            # nodemon + ts-node on PORT (default 3001)
+npm run dev                             # runs migrations first (predev), then nodemon
 
-# Frontend
+# 3. Frontend
 cd web-fe
 npm install
-npm run dev            # next dev on port 3000
+npm run dev                             # Next.js on :3000
 ```
 
-Required `.env` variables are in `web-api/.env.example`. All env access goes through `src/config/env.ts` — add new variables there, not inline `process.env`.
+Storefront <http://localhost:3000> · Admin <http://localhost:3000/admin/login>
 
-Key non-default ports (don't forget these):
-- PostgreSQL: `5431` (not 5432)
-- Redis: `6378` (not 6379)
-
----
-
-## Adding a New Feature Module (backend)
-
-1. Create `src/modules/<name>/` with the six files listed in the module pattern above.
-2. Define the Sequelize entity and add associations if needed.
-3. Write Zod schemas in `*.validate.ts`.
-4. Implement business logic in `*.service.ts` (pure TypeScript, no Express).
-5. Write controller methods that call the service and use `sendSuccess` / `sendError`.
-6. Define routes in `*.route.ts`, apply the correct auth middleware and `validate`.
-7. Register the router in `src/app.ts`.
-8. Write a Sequelize migration for any new tables or columns.
-
-## Adding a New Page (frontend)
-
-1. Add the page under `app/(storefront)/` (customer) or `app/(admin)/` (admin).
-2. Fetch data via server components where possible; use client components only for interactivity.
-3. API calls hit `process.env.NEXT_PUBLIC_API_URL` — do not hardcode URLs.
-4. Protect admin pages via the `(admin)` layout's auth check; do not duplicate auth logic per page.
-5. Follow the warm/artisan visual style — earthy palette, clean typography, generous white space.
-
-## Adding a Product with Variants
-
-1. `POST /api/products` creates the parent product (name, description, categoryId).
-2. `POST /api/products/:id/variants` creates each variant with `{ name, price, stock, images[] }`.
-3. Frontend product detail page fetches the product + all variants and lets the user select one before adding to cart.
-4. Cart stores `variantId`, not `productId`.
-
-## Integrating Stripe
-
-1. Create a Stripe PaymentIntent on the backend (`POST /api/orders/checkout`).
-2. Return `clientSecret` to the frontend; use Stripe.js Elements to collect card details.
-3. On success, Stripe calls the webhook (`POST /api/webhooks/stripe`). The webhook handler sets order status to `paid`.
-4. Never trust the client to confirm payment — the webhook is the source of truth.
+The backend listens on `PORT` (code default `3000`; **set `PORT=3001` in `.env`** — the frontend's
+`NEXT_PUBLIC_API_URL` defaults to `http://localhost:3001/api`).
 
 ---
 
-## Debugging Common Issues
+## Module Pattern (backend)
 
-**Database connection fails on startup**
-Check that Docker containers are running: `docker ps`. Confirm `DB_PORT=5431` in `.env` (not the default 5432).
+Every feature lives in `src/modules/<name>/` and uses this file set:
 
-**Redis errors**
-Redis runs on port `6378` (not default 6379). Confirm `REDIS_PORT=6378` in `.env`.
+```
+<name>.entity.ts      # Sequelize model + associations
+<name>.interface.ts   # TypeScript types
+<name>.validate.ts    # Zod schemas
+<name>.service.ts     # Business logic — must not import Express types
+<name>.controller.ts  # HTTP handlers — no business logic
+<name>.route.ts       # Router factory: createXRouter() / createAdminXRouter()
+```
 
-**JWT 401 on valid token**
-Check that `JWT_ACCESS_SECRET` in `.env` matches the secret used to sign the token. Access tokens expire quickly — check `JWT_ACCESS_EXPIRED_IN`. For admin routes, check the separate admin JWT secret.
+Rules that hold across all 41 modules and must keep holding:
 
-**Zod validation error in response**
-The `validate` middleware returns a 400 with field-level errors. Inspect the `errors` array in the response body for the exact failing field and constraint.
+- **Services never import from `express`.** Controllers never contain business logic.
+- Route files export **factory functions** (`createProductRouter()`), not router instances.
+- Public and admin routers for the same feature live in the **same** `*.route.ts` file, exported as
+  two factories. `routes/index.ts` mounts the public one under `/api/<x>` and the admin one under
+  `/api/admin/<x>`.
+- Register every new router in `src/routes/index.ts` — nowhere else.
+- Not every module needs all six files (e.g. `recommendation` has no `.validate.ts`, `health` is
+  minimal). Add only what the feature needs, but never move logic across the service/controller line.
 
-**Sequelize sync vs migration mismatch**
-The app currently calls `sequelize.sync()` in development. If the DB schema drifts from the models, drop and recreate the dev DB via Docker volume, or write a corrective migration.
+---
 
-**Stripe webhook not firing locally**
-Use the Stripe CLI: `stripe listen --forward-to localhost:3001/api/webhooks/stripe`. Confirm `STRIPE_WEBHOOK_SECRET` in `.env` matches the CLI-provided secret.
+## Core Conventions
 
-**Google OAuth not working**
-Ensure `GOOGLE_CALLBACK_URL` matches the redirect URI registered in Google Cloud Console exactly (including protocol and port).
+### Responses — exact signatures
+
+```ts
+sendSuccess<T>(res, data, message = 'OK', statusCode = 200, meta?)
+sendError(res, message, statusCode = 500, meta?)
+```
+
+`meta` is the **fifth** argument of `sendSuccess`, after `statusCode`. Pagination goes in `meta`.
+Never call `res.json()` directly from a controller.
+
+### Errors
+
+```ts
+import { httpError, AppError } from '@/utils/http-error';
+
+throw httpError(404, 'Product not found');           // preferred, concise
+throw httpError(400, 'Validation error', details);   // third arg becomes `details`
+throw new AppError('…', { statusCode: 409, code: 'BAD_REQUEST', details });
+```
+
+`AppError` takes an **options object**, not positional `(message, status, code)`. `ErrorCode` is a
+closed union: `BAD_REQUEST | UNAUTHORIZED | FORBIDDEN | NOT_FOUND | INTERNAL_SERVER_ERROR |
+DATABASE_ERROR | REDIS_ERROR`. `middlewares/error-handler.ts` formats everything; never swallow.
+
+### Validation
+
+```ts
+validate(schema)             // body (default)
+validate(schema, 'params')
+validate(schema, 'query')
+```
+
+The middleware **replaces** `req[source]` with the parsed value, so downstream code gets coerced
+types. Validate in routes only — never inside controllers or services.
+
+### Caching
+
+```ts
+import { cache, keyWithQuery, invalidateCache, invalidateCacheKey } from '@/middlewares/cache.middleware';
+
+router.get('/', cache({ ttl: 600, keyGenerator: keyWithQuery('collections', ['withProducts']) }), c.list);
+```
+
+The export is `cache({ ttl, keyGenerator })` — an options object, not `cacheMiddleware(ttl)`. TTL is
+in **seconds**, default 3600. Responses carry an `X-Cache: HIT|MISS` header.
+
+⚠️ A `keyGenerator` that ignores the query string makes different responses share one entry. This
+caused two real bugs (`/collections?withProducts=8` and `/articles?limit=3`). Always use
+`keyWithQuery(base, params)` and list the params the route actually reads. Invalidate from the
+service on mutation.
+
+### Authentication & authorization
+
+| Middleware | File | Effect |
+|---|---|---|
+| `routeProtect` | `middlewares/auth.middleware.ts` | requires customer JWT → `req.user` |
+| `optionalAuth` | same | attaches `req.user` if a valid token is present, otherwise continues as guest |
+| `adminProtect` | `middlewares/admin.middleware.ts` | requires admin JWT → `req.admin` |
+| `requireRole(...roles)` | same | 403 unless `req.admin.role` matches |
+
+The customer middleware is `routeProtect`, **not** `authMiddleware`. Both auth middlewares check a
+Redis denylist (`lib/token-revocation.ts`) for revoked `jti` and for tokens issued before a
+session-wide revocation.
+
+**Roles:** `super_admin`, `admin`, `editor`. Current wiring (19 route files, 37 call sites):
+`requireRole('admin', 'super_admin')` on most write routes, `requireRole('super_admin')` on
+admin-user management, `requireRole('editor', 'admin', 'super_admin')` on content routes.
+`/admin/inbox` (live chat) is deliberately `adminProtect` only — answering customers is core staff
+work. Apply a role gate on every new admin write route.
+
+### Rate limiting
+
+`middlewares/rate-limit.middleware.ts` exports `authLimiter`, `chatLimiter`, `assistantLimiter`,
+`uploadLimiter`. Apply a limiter to any new endpoint that touches credentials, the Claude API, or
+accepts public file uploads.
+
+### Audit
+
+`auditAdminWrites` is mounted globally on `/api` in `app.ts` and records admin write actions to the
+`audit_log` table (migration 006). Do not reimplement per-route auditing.
+
+### Middleware order in `app.ts` — do not reorder
+
+1. `/api/webhooks` mounts with `express.raw()` **before** `express.json()` — Stripe signature
+   verification needs the raw body.
+2. session → helmet → cors → json → urlencoded → morgan → static → passport.
+3. `/api/health` → `auditAdminWrites` → `createRoutes()` → `errorHandler` (last).
+
+---
+
+## Domain Model
+
+### Users vs admins
+Customers live in `users` (email/password + Google OAuth, email verification, password reset).
+Admins live in `admin_users` with their own JWT secret and expiry (`JWT_ADMIN_EXPIRED_IN`, default
+8h) plus refresh. Never mix the two tables or the two middlewares.
+
+### Products, variants, pricing
+- `Product` is the parent figure; `ProductVariant` carries **price, stock and images**.
+- Never put price or stock on `Product`.
+- A variant's displayed price is computed by `lib/pricing.ts`:
+
+```ts
+effectiveUnitPrice(basePrice, specialPrice?, campaignPercent?) // → lowest valid price
+```
+
+  with `PriceSource = 'base' | 'special' | 'campaign'` so the storefront can label a discount as
+  "Sale" vs "Campaign" rather than guessing. **The server is the single source of truth for price** —
+  the API returns `basePrice`, `effectivePrice`, `discountPercent` and `source`; the frontend only
+  displays them. Do not recompute prices in `web-fe`.
+- `product-option`, `tag`, `collection`, `campaign`, `banner` support merchandising.
+
+### Cart
+Keyed by `variantId` (never `productId`). Guests get a cart via the `X-Guest-Session` header.
+
+### Orders — lifecycle and stock
+
+```
+pending_payment → paid → processing → shipped → delivered
+                                                    ↓
+                                                 returned
+        ↓ (any pre-shipment state)
+    cancelled
+```
+
+Seven statuses, including `returned`. `partialReturned` is a boolean flag on a `delivered` order,
+not a status.
+
+**Stock is reserved at order creation, not at payment.** `order.service.createCheckout` decrements
+with a floor guard inside the transaction:
+
+```ts
+ProductVariant.update({ stock: literal(`stock - ${qty}`) },
+  { where: { id, stock: { [Op.gte]: qty } }, transaction: t });
+// 0 rows affected → 409, someone else took the last unit
+```
+
+Unpaid orders are auto-expired by the reservation queue after `RESERVATION_TTL_MS` (default 30 min),
+which releases the stock. Payment settlement (`markAsPaid`, `markVnpayPaid`) therefore **must not
+decrement stock again** — it only locks the order row, checks `status === 'pending_payment'`, counts
+discount usage and clears the cart. This guard plus the `processed_webhook_events` table (migration
+027) is what makes duplicate webhook deliveries safe. Preserve both.
+
+### Payments
+
+```ts
+type PaymentMethodId = 'vnpay' | 'bank_transfer' | 'cod' | 'stripe';
+```
+
+Availability is region-gated by `PAYMENTS_DOMESTIC` (default `bank_transfer,cod`) and
+`PAYMENTS_INTERNATIONAL` (default `stripe`) — see `modules/payment/payment.methods.ts`.
+
+- **Stripe** — PaymentIntent created at checkout, confirmed by webhook `POST /api/webhooks/stripe`.
+- **VNPay** — redirect to a signed pay URL; the IPN is retried until it gets `RspCode 00`, so
+  `markVnpayPaid` is idempotent by design. Refund API is **disabled by default**
+  (`VNPAY_REFUND_ENABLED`); when off, refunds are recorded `pending` for manual handling.
+- **COD** — order goes straight to `processing`, cart cleared immediately, no reservation timer.
+  Reconciled by admins at `/api/admin/cod`.
+- **Bank transfer** — VietQR details from `BANK_ID` / `BANK_ACCOUNT_NO` / `BANK_ACCOUNT_NAME`.
+
+Payments and refunds are recorded in their own ledger tables, separate from `orders`.
+Never trust a client-side payment confirmation.
+
+### Cancellations & returns
+Customer-initiated requests reviewed by an admin: `/api/orders/:id/cancel`, `/api/orders/:id/returns`;
+admin side under `/api/admin/orders/cancellations/*` and `/api/admin/orders/returns/*`
+(approve / reject / receive). Customers upload evidence photos via `/api/returns`. Design rationale
+lives in `docs/business-analysis/07-cancellation-return-refund-design.md`.
+
+### Shipping
+GHN is the domestic carrier. `GHN_MODE` selects `mock | preview | readonly | live`, and creating a
+real waybill additionally requires `GHN_ALLOW_WRITE=true` — **write mode costs real money**. A sync
+job polls GHN for status as a safety net when webhooks don't arrive. `shipping-method` holds
+store-level options; `SHIPPING_FREE_OVER_VND` / `SHIPPING_SUBSIDY_VND` express the fee policy.
+
+### Content, careers, engagement
+`article` (Journals — MVP-must), `page` (CMS: terms, policies), `banner`, `collection`, `campaign`,
+`tag`, `product-review` (verified-purchase), `wishlist`, `notification` (in-app bell + low-stock
+alerts), `job` + `job-application` (public CV upload to Cloudinary, rate-limited),
+`recommendation` (co-occurrence engine fed by an event queue), `report` (admin analytics),
+`site-setting`.
+
+---
+
+## Background Jobs (BullMQ, `src/lib/`)
+
+Five BullMQ queues, each defining its own `Queue` **and** `Worker` in the same file:
+`email-queue` · `reservation-queue` · `ghn-sync-queue` · `recommendation-queue` ·
+`return-expiry-queue`.
+
+Alongside them: `chat-bus` (Redis pub/sub fan-out for SSE — publishes are fire-and-forget and must
+never break the HTTP request), `order-email` / `chat-email` (message builders), `token-revocation`,
+`storage`, `logger`, `audit`, `pricing`.
+
+Anything slow, external or retryable belongs in a queue, not in the request cycle.
+
+---
+
+## AI Features
+
+### Storefront chatbot — `POST /api/chat`
+`optionalAuth` + `chatLimiter`. Read-only by construction. It has a small read-only tool set
+(e.g. `list_my_orders`). It must never write to the database. Keep the system prompt factually
+aligned with the real store — it previously advertised payment methods and a return window the
+store does not offer.
+
+### Live chat handoff — `/api/chat/live` (customer) and `/api/admin/inbox` (staff)
+Same session IDs as the bot, so a conversation can escalate in place. SSE streams plus Redis pub/sub;
+staff presence via heartbeat; out-of-hours messages fall back to email. Guests supported.
+
+### Admin assistant — `POST /api/admin/assistant`
+Gated by `adminProtect` + `requireRole('admin', 'super_admin')` + `assistantLimiter`.
+Twelve tools in `assistant.tools.ts`: `search_products`, `get_order`, `list_orders`, `list_articles`,
+`create_product`, `update_product`, `create_category`, `create_discount`, `create_banner`,
+`update_order_status`, `publish_article`, `delete_product`.
+
+Each tool carries a `destructive` flag. Destructive tools pause and emit an SSE `confirm` event; the
+pending action is held in Redis with a 10-minute TTL, scoped to the requesting admin, and executed
+only via `POST /api/admin/assistant/confirm`. `MAX_TOOL_ROUNDS` bounds the agent loop.
+
+When adding a tool: classify by **financial and customer impact**, not by how hard it is to undo. A
+discount code has direct revenue impact even though deleting it is easy.
+
+Models come from `ANTHROPIC_STOREFRONT_MODEL` / `ANTHROPIC_ADMIN_MODEL`; the in-code defaults are
+Haiku for cheap testing and must be overridden in production.
+
+---
+
+## Database & Migrations
+
+The project uses a **custom runner** (`scripts/migrate.js`), not `sequelize-cli`. Each migration is a
+pair:
+
+- `NNN_name.sql` — the forward DDL
+- `NNN_name.js` — exports `up()` (reads and executes the `.sql`) and `down()` (inline DDL)
+
+Applied migrations are tracked in `schema_migrations`. Files are ordered by their numeric prefix, so
+**always use the next free number**.
+
+```bash
+npm run migrate           # apply pending  (also runs automatically via predev / prestart)
+npm run migrate:down      # roll back the most recent
+npm run migrate:status    # list applied / pending
+npm run seed
+```
+
+Write a migration for every schema change. Never use `sync({ force: true })` or `alter: true`
+outside a throwaway local database.
+
+---
+
+## Frontend Conventions
+
+- **Route groups:** `(auth)` for credential pages, `(storefront)` for customer pages,
+  `admin/(protected)` for the dashboard. Auth gating lives in the group layout, not per page.
+- **All API calls go through `lib/api.ts`.** It injects the bearer token and the guest-session
+  header, and transparently refreshes an expired admin access token before retrying — which is why
+  ad-hoc `fetch()` calls break the session-expiry UX. Never hardcode a base URL.
+- **Admin design system** (`components/admin/`, `lib/admin-table.ts`): build new admin screens from
+  `PageHeader`, `FormPage`, `DataTable`, `TableToolbar`, `Modal`, `ConfirmDialog`. Never use
+  `window.confirm`. `/admin/products` is the reference implementation. Migrating the remaining
+  screens onto these primitives is tracked as W-83.
+- Server components for data fetching; client components (`*Client.tsx`, `'use client'`) for
+  interactivity. SSE consumers use `lib/sse.ts`.
+- **Visual style:** warm / artisan — earthy palette, textured surfaces, generous whitespace.
+  See `../nike-design-language-declay.md`.
+
+---
+
+## Testing
+
+Backend: **Vitest + supertest, 52 test files.**
+
+```bash
+npm test                  # unit
+npm run test:watch
+npm run test:integration  # vitest.integration.config.ts
+```
+
+Money and stock flows have integration coverage — keep it that way when touching
+`order.service`, `payment`, or `discount`.
+
+Frontend: **no test framework yet** (tracked as W-45). If you add one, use Vitest + React Testing
+Library. Do not introduce Jest.
+
+---
+
+## Environment Variables
+
+All backend env access goes through `src/config/env.ts`. Add new variables there — never read
+`process.env` inline in a module.
+
+| Group | Variables |
+|---|---|
+| Server | `NODE_ENV`, `PORT`, `APP_PUBLIC_URL`, `TRUST_PROXY` |
+| Database | `DB_HOST`, `DB_PORT=5431`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` |
+| Redis | `REDIS_HOST`, `REDIS_PORT=6378`, `REDIS_PASSWORD`, `REDIS_DB` |
+| JWT | `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ADMIN_SECRET`, `JWT_ADMIN_EXPIRED_IN` |
+| OAuth / session | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `SESSION_SECRET`, `FRONTEND_URL` |
+| Stripe | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` |
+| VNPay | `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_PAY_URL`, `VNPAY_RETURN_URL`, `VNPAY_EXPIRE_MINUTES`, `VNPAY_REFUND_ENABLED`, `VNPAY_REFUND_API_URL` |
+| Bank / methods | `BANK_ID`, `BANK_ACCOUNT_NO`, `BANK_ACCOUNT_NAME`, `PAYMENTS_DOMESTIC`, `PAYMENTS_INTERNATIONAL` |
+| GHN | `GHN_TOKEN`, `GHN_SHOP_ID`, `GHN_BASE_URL`, `GHN_MODE`, `GHN_ALLOW_WRITE`, `GHN_FROM_DISTRICT_ID`, `GHN_FROM_WARD_CODE`, `GHN_SERVICE_TYPE_ID`, `GHN_SYNC_ENABLED`, `GHN_SYNC_INTERVAL_MS`, `GHN_SYNC_BATCH_SIZE`, `GHN_SHOP_NAME`, `GHN_SHOP_PHONE`, `GHN_SHOP_ADDRESS`, `SHIPPING_FREE_OVER_VND`, `SHIPPING_SUBSIDY_VND` |
+| Easyship | `EASYSHIP_API_KEY`, `EASYSHIP_WEBHOOK_SECRET`, `EASYSHIP_BASE_URL`, `EASYSHIP_SANDBOX`, `EASYSHIP_INCOTERM` |
+| Storage | `CLOUDINARY_URL` **or** `CLOUDINARY_CLOUD_NAME` + `CLOUDINARY_API_KEY` + `CLOUDINARY_API_SECRET` |
+| Email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` |
+| AI | `ANTHROPIC_API_KEY`, `ANTHROPIC_STOREFRONT_MODEL`, `ANTHROPIC_ADMIN_MODEL` |
+| Ops | `RESERVATION_TTL_MS`, `LOW_STOCK_THRESHOLD`, `RATE_LIMIT_AUTH_MAX`, `RATE_LIMIT_CHAT_MAX`, `RATE_LIMIT_ASSISTANT_MAX`, `RATE_LIMIT_UPLOAD_MAX` |
+
+Frontend (`web-fe/.env.local`): `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
+
+---
+
+## Useful Commands
+
+```bash
+# Backend
+npm run dev / build / start
+npm run migrate | migrate:down | migrate:status | seed
+npm test | test:watch | test:integration
+npm run ghn:check | ghn:probe | ghn:sync | ghn:webhook-test    # GHN diagnostics
+npm run vnpay:diagnose | address:check
+
+# Frontend
+npm run dev / build / start / lint
+
+# Infra
+docker-compose up -d | down
+stripe listen --forward-to localhost:3001/api/webhooks/stripe
+```
+
+---
+
+## Debugging
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| DB won't connect | wrong port | `DB_PORT=5431`, check `docker ps` |
+| Redis errors | wrong port | `REDIS_PORT=6378` |
+| 401 on a valid customer token | wrong secret name | it's `JWT_SECRET`, not `JWT_ACCESS_SECRET` |
+| Admin logged out mid-session | refresh path bypassed | admin refresh is handled inside `lib/api.ts` — don't bypass it with raw `fetch` |
+| A list endpoint returns the wrong shape | cache key ignores the query string | use `keyWithQuery(base, params)` |
+| Stripe webhook signature invalid | body was parsed | the `/api/webhooks` mount must stay above `express.json()` |
+| Stripe webhook never fires locally | no tunnel | `stripe listen --forward-to localhost:3001/api/webhooks/stripe` |
+| VNPay IPN loops | handler not returning `RspCode 00` | it retries until it does; keep settlement idempotent |
+| GHN 404 on every call | trailing slash in `GHN_BASE_URL` | `env.ts` strips it — don't bypass `config` |
+| GHN always reports `delivered` in dev | mock mode | expected; `GHN_MODE=mock` fakes status |
+| Order stock decremented twice | a settlement path decrementing again | stock is reserved at creation only |
+| Google OAuth fails | redirect mismatch | `GOOGLE_CALLBACK_URL` must match the Cloud Console entry exactly |
 
 ---
 
 ## What Not to Do
 
-- Do not put business logic in controllers.
-- Do not call `res.json()` directly — use `sendSuccess` / `sendError`.
-- Do not access `process.env` directly — go through `src/config/env.ts`.
-- Do not use `sync({ force: true })` or `alter: true` outside local throwaway dev.
-- Do not add features or abstractions beyond what the current task requires.
-- Do not hardcode API URLs in the frontend.
-- Do not reuse the customer `authMiddleware` on admin routes — they use separate tables and separate JWTs.
-- Do not put price or stock on the Product entity — they belong on `ProductVariant`.
-- Do not create an order until Stripe confirms payment via webhook.
-- Do not let the storefront chatbot write to the database — it is strictly read-only.
+- Don't put business logic in controllers, or Express types in services.
+- Don't call `res.json()` directly — use `sendSuccess` / `sendError` with the correct arg order.
+- Don't construct `AppError` positionally — it takes an options object.
+- Don't read `process.env` outside `src/config/env.ts`.
+- Don't use `authMiddleware` / `cacheMiddleware(ttl)` — those names don't exist. It's `routeProtect`
+  and `cache({ ttl })`.
+- Don't add an admin write route without `requireRole`.
+- Don't add a Claude-backed or public-upload endpoint without a rate limiter.
+- Don't put price or stock on `Product` — they live on `ProductVariant`.
+- Don't recompute prices in the frontend; consume `effectivePrice` / `source` from the API.
+- Don't decrement stock at payment time — it's already reserved at order creation.
+- Don't let the storefront chatbot write to the database.
+- Don't write a `keyGenerator` that ignores the query string.
+- Don't set `GHN_ALLOW_WRITE=true` casually — it creates real, billable waybills.
+- Don't use `sync({ force: true })` / `alter: true`, or `sequelize-cli` for migrations.
+- Don't use `window.confirm` in admin UI — use `ConfirmDialog`.
+- Don't add features or abstractions beyond what the current task requires.
+
+---
+
+## Known Open Items
+
+Current status is tracked in `docs/business-analysis/05-implementation-workplan.md` (W-IDs) and
+`04-feature-backlog-roadmap-gap-analysis.md`. As of 2026-08-09 the notable open ones are: W-83
+(17 admin screens not yet on the shared table/form primitives), W-45 (no frontend test framework),
+W-44 (campaigns not yet surfaced to customers), and the P2 backlog. Check those documents before
+assuming a feature is missing — they are kept current, and they are the authority on *status*, while
+this file is the authority on *how the code works*.

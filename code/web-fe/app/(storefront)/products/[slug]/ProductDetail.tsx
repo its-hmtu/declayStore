@@ -49,7 +49,7 @@ export default function ProductDetail({ product }: { product: Product }) {
       await addItem(selected.id, qty);
       toast.success(`${product.name} — ${t('cart.added')}`);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to add to cart.');
+      toast.error(err instanceof Error ? err.message : t('product.addToCartFailed'));
     } finally {
       setLoading(false);
     }
@@ -80,7 +80,7 @@ export default function ProductDetail({ product }: { product: Product }) {
               {images[imgIdx] ? (
                 <Image src={images[imgIdx]} alt={product.name} width={600} height={600} className="w-full h-full object-cover" />
               ) : (
-                <div className="w-full h-full flex items-center justify-center text-text-faint text-sm">No image</div>
+                <div className="w-full h-full flex items-center justify-center text-text-faint text-sm">{t('product.noImage')}</div>
               )}
             </div>
             {images.length > 1 && (
@@ -143,7 +143,7 @@ export default function ProductDetail({ product }: { product: Product }) {
           {/* Variant selector */}
           {variants.length > 1 && (
             <div className="mt-6">
-              <p className="text-sm font-medium text-text mb-2">Edition / Size</p>
+              <p className="text-sm font-medium text-text mb-2">{t('product.edition')}</p>
               <div className="flex flex-wrap gap-2">
                 {variants.map((v) => (
                   <button
@@ -157,7 +157,7 @@ export default function ProductDetail({ product }: { product: Product }) {
                     }`}
                   >
                     {v.name}
-                    {v.stock === 0 && <span className="ml-1 text-xs">(Sold out)</span>}
+                    {v.stock === 0 && <span className="ml-1 text-xs">({t('product.soldOut')})</span>}
                   </button>
                 ))}
               </div>
@@ -192,7 +192,7 @@ export default function ProductDetail({ product }: { product: Product }) {
               className="flex-1 mt-3 w-full"
             >
               <ShoppingCart size={18} />
-              Add to Cart
+              {t('product.addToCart')}
             </Button>
 
           {/* Wishlist */}
@@ -216,26 +216,27 @@ export default function ProductDetail({ product }: { product: Product }) {
 }
 
 function Tabs({ product, selected }: { product: Product; selected: ProductVariant | null }) {
+  const { t } = useT();
   const [tab, setTab] = useState<'description' | 'specs'>('description');
 
   function renderSpecs() {
     const v = selected;
     if (!v) {
-      return <p className="text-sm text-text-muted">No specifications available.</p>;
+      return <p className="text-sm text-text-muted">{t('product.noSpecs')}</p>;
     }
 
     const rows: { label: string; value: string }[] = [];
-    if (v.weightGram != null) rows.push({ label: 'Weight', value: `${v.weightGram} g` });
+    if (v.weightGram != null) rows.push({ label: t('product.weight'), value: `${v.weightGram} g` });
     if (v.lengthCm != null || v.widthCm != null || v.heightCm != null) {
       const parts: string[] = [];
       if (v.lengthCm != null) parts.push(`${v.lengthCm} ×`);
       if (v.widthCm != null) parts.push(`${v.widthCm} ×`);
       if (v.heightCm != null) parts.push(`${v.heightCm} cm`);
-      rows.push({ label: 'Dimensions', value: parts.join(' ') });
+      rows.push({ label: t('product.dimensions'), value: parts.join(' ') });
     }
 
     if (rows.length === 0) {
-      return <p className="text-sm text-text-muted">No specifications provided for this variant.</p>;
+      return <p className="text-sm text-text-muted">{t('product.noSpecsVariant')}</p>;
     }
 
     return (
@@ -260,14 +261,14 @@ function Tabs({ product, selected }: { product: Product; selected: ProductVarian
           onClick={() => setTab('description')}
           className={`px-3 py-1 text-sm ${tab === 'description' ? 'font-semibold text-text' : 'text-text-muted'}`}
         >
-          Description
+          {t('product.descriptionTab')}
         </button>
         <button
           type="button"
           onClick={() => setTab('specs')}
           className={`px-3 py-1 text-sm ${tab === 'specs' ? 'font-semibold text-text' : 'text-text-muted'}`}
         >
-          Specifications
+          {t('product.specsTab')}
         </button>
       </div>
 
@@ -276,7 +277,7 @@ function Tabs({ product, selected }: { product: Product; selected: ProductVarian
           product.description ? (
             <div className="text-sm text-text-muted leading-relaxed">{product.description}</div>
           ) : (
-            <p className="text-sm text-text-muted">No description available.</p>
+            <p className="text-sm text-text-muted">{t('product.noDescription')}</p>
           )
         ) : (
           renderSpecs()
@@ -287,17 +288,18 @@ function Tabs({ product, selected }: { product: Product; selected: ProductVarian
 }
 
 function StockInfo({ selected }: { selected: ProductVariant }) {
+  const { t } = useT();
   if (!selected) return null;
   const stock = selected.stock ?? 0;
   if (stock <= 0) {
     return (
       <p className="mt-2 text-sm">
-        <Badge variant="error">Sold out</Badge>
+        <Badge variant="error">{t('product.soldOut')}</Badge>
       </p>
     );
   }
   if (stock < 10) {
-    return <p className="mt-2 text-sm text-error font-semibold">Just a few left. Order soon.</p>;
+    return <p className="mt-2 text-sm text-error font-semibold">{t('product.lowStock')}</p>;
   }
-  return <p className="mt-2 text-sm text-text-muted">In stock</p>;
+  return <p className="mt-2 text-sm text-text-muted">{t('product.inStockLabel')}</p>;
 }

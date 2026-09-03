@@ -13,16 +13,17 @@ import Button from '@/components/ui/Button';
 import GoogleSignInButton from '@/components/storefront/GoogleSignInButton';
 import { COUNTRY_CODES, type CountryCode } from '@/lib/countryCodes';
 import CountrySelect from '@/components/storefront/CountrySelect';
+import type { TranslationKey } from '@/lib/i18n/dictionaries';
 
 const inputClass =
   'w-full px-4 py-2.5 border border-border rounded-lg bg-surface focus:outline-none focus:border-brand text-text placeholder:text-text-faint';
 
-const PASSWORD_RULES = [
-  { label: 'At least 8 characters', test: (v: string) => v.length >= 8 },
-  { label: 'At least 1 uppercase letter (A–Z)', test: (v: string) => /[A-Z]/.test(v) },
-  { label: 'At least 1 number (0–9)', test: (v: string) => /[0-9]/.test(v) },
+const PASSWORD_RULES: { key: TranslationKey; test: (v: string) => boolean }[] = [
+  { key: 'auth.rule.minLength', test: (v: string) => v.length >= 8 },
+  { key: 'auth.rule.upper', test: (v: string) => /[A-Z]/.test(v) },
+  { key: 'auth.rule.number', test: (v: string) => /[0-9]/.test(v) },
 ];
-
+
 function toYMD(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -47,7 +48,7 @@ export default function RegisterClient() {
   }
 
   const passwordChecks = useMemo(
-    () => PASSWORD_RULES.map((r) => ({ label: r.label, ok: r.test(form.password) })),
+    () => PASSWORD_RULES.map((r) => ({ key: r.key, ok: r.test(form.password) })),
     [form.password],
   );
   const passwordValid  = passwordChecks.every((c) => c.ok);
@@ -56,9 +57,9 @@ export default function RegisterClient() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!passwordValid)                        { toast.error('Password does not meet the requirements.'); return; }
-    if (form.password !== form.confirmPassword) { toast.error('Passwords do not match.'); return; }
-    if (!agreed)                               { toast.error('You must agree to the Terms & Conditions.'); return; }
+    if (!passwordValid)                        { toast.error(t('auth.passwordRequirementsNotMet')); return; }
+    if (form.password !== form.confirmPassword) { toast.error(t('auth.passwordsMismatch')); return; }
+    if (!agreed)                               { toast.error(t('register.mustAgreeTerms')); return; }
 
     setLoading(true);
     try {
@@ -71,11 +72,11 @@ export default function RegisterClient() {
         dateOfBirth: form.dateOfBirth || undefined,
       });
       auth.setTokens(data.accessToken, data.refreshToken);
-      toast.success('Account created!');
+      toast.success(t('register.accountCreated'));
       router.push('/');
       router.refresh();
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Registration failed.');
+      toast.error(err instanceof Error ? err.message : t('register.failed'));
     } finally {
       setLoading(false);
     }
@@ -85,11 +86,11 @@ export default function RegisterClient() {
     <form onSubmit={handleSubmit} className="space-y-5">
       {/* Full name */}
       <div>
-        <label className="block text-sm font-medium text-text mb-1.5" htmlFor="fullName">Full Name</label>
+        <label className="block text-sm font-medium text-text mb-1.5" htmlFor="fullName">{t('register.fullName')}</label>
         <input
           id="fullName" name="fullName" required
           value={form.fullName} onChange={handleChange}
-          className={inputClass} placeholder="Jane Doe"
+          className={inputClass} placeholder={t('register.fullNamePlaceholder')}
         />
       </div>
 
@@ -99,13 +100,13 @@ export default function RegisterClient() {
         <input
           id="email" name="email" type="email" required autoComplete="email"
           value={form.email} onChange={handleChange}
-          className={inputClass} placeholder="you@example.com"
+          className={inputClass} placeholder={t('placeholder.email')}
         />
       </div>
 
       {/* Phone with country prefix */}
       <div>
-        <label className="block text-sm font-medium text-text mb-1.5" htmlFor="phone">Phone Number</label>
+        <label className="block text-sm font-medium text-text mb-1.5" htmlFor="phone">{t('register.phone')}</label>
         <div className="flex gap-2">
           <CountrySelect value={country} onChange={setCountry} />
           <input
@@ -123,7 +124,7 @@ export default function RegisterClient() {
           id="dateOfBirth"
           value={form.dateOfBirth ? new Date(`${form.dateOfBirth}T00:00:00`) : null}
           onChange={(d) => setForm((f) => ({ ...f, dateOfBirth: d ? toYMD(d) : '' }))}
-          placeholder="Select your date of birth"
+          placeholder={t('register.dobPlaceholder')}
           maxDate={new Date()}
           fromYear={1920}
           toYear={new Date().getFullYear()}
@@ -142,7 +143,7 @@ export default function RegisterClient() {
           />
           <button
             type="button" onClick={() => setShowPass((s) => !s)}
-            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
             className="absolute inset-y-0 right-0 flex items-center px-3 text-text-faint hover:text-text"
           >
             {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -150,9 +151,9 @@ export default function RegisterClient() {
         </div>
         <ul className="mt-2 space-y-1">
           {passwordChecks.map((c) => (
-            <li key={c.label} className={`flex items-center gap-1.5 text-xs ${c.ok ? 'text-success' : 'text-text-faint'}`}>
+            <li key={c.key} className={`flex items-center gap-1.5 text-xs ${c.ok ? 'text-success' : 'text-text-faint'}`}>
               {c.ok ? <Check size={14} /> : <X size={14} />}
-              {c.label}
+              {t(c.key)}
             </li>
           ))}
         </ul>
@@ -160,7 +161,7 @@ export default function RegisterClient() {
 
       {/* Confirm password + toggle */}
       <div>
-        <label className="block text-sm font-medium text-text mb-1.5" htmlFor="confirmPassword">Confirm Password</label>
+        <label className="block text-sm font-medium text-text mb-1.5" htmlFor="confirmPassword">{t('register.confirmPassword')}</label>
         <div className="relative">
           <input
             id="confirmPassword" name="confirmPassword" required autoComplete="new-password"
@@ -170,14 +171,14 @@ export default function RegisterClient() {
           />
           <button
             type="button" onClick={() => setShowConfirm((s) => !s)}
-            aria-label={showConfirm ? 'Hide password' : 'Show password'}
+            aria-label={showConfirm ? t('auth.hidePassword') : t('auth.showPassword')}
             className="absolute inset-y-0 right-0 flex items-center px-3 text-text-faint hover:text-text"
           >
             {showConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
         </div>
         {form.confirmPassword.length > 0 && !passwordsMatch && (
-          <p className="mt-1.5 text-xs text-error">Passwords do not match.</p>
+          <p className="mt-1.5 text-xs text-error">{t('auth.passwordsMismatch')}</p>
         )}
       </div>
 
@@ -189,13 +190,13 @@ export default function RegisterClient() {
         />
         <span>
           {t('register.acceptTerms')}{' '}
-          <Link href="/terms" target="_blank" className="text-brand hover:underline font-medium">Terms &amp; Conditions</Link>{' '}
-          and{' '}
-          <Link href="/policies" target="_blank" className="text-brand hover:underline font-medium">Store Policies</Link>.
+          <Link href="/terms" target="_blank" className="text-brand hover:underline font-medium">{t('footer.terms')}</Link>{' '}
+          {t('common.and')}{' '}
+          <Link href="/policies" target="_blank" className="text-brand hover:underline font-medium">{t('common.storePolicies')}</Link>.
         </span>
       </label>
 
-      <Button type="submit" loading={loading} disabled={!canSubmit} className="w-full">Create Account</Button>
+      <Button type="submit" loading={loading} disabled={!canSubmit} className="w-full">{t('register.submit')}</Button>
 
       <div className="relative my-1">
         <div className="absolute inset-0 flex items-center">
@@ -206,11 +207,11 @@ export default function RegisterClient() {
         </div>
       </div>
 
-      <GoogleSignInButton label="Continue with Google" />
+      <GoogleSignInButton label={t('auth.googleContinue')} />
 
       <p className="text-center text-sm text-text-muted">
-        Already have an account?{' '}
-        <Link href="/login" className="text-brand hover:underline font-medium">Log in</Link>
+        {t('auth.haveAccount')}{' '}
+        <Link href="/login" className="text-brand hover:underline font-medium">{t('auth.signIn')}</Link>
       </p>
     </form>
   );

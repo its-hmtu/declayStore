@@ -23,7 +23,7 @@ export default function CartClient() {
     try {
       await updateItem(itemId, qty);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Update failed.');
+      toast.error(err instanceof Error ? err.message : t('cart.updateFailed'));
     }
   }
 
@@ -32,7 +32,7 @@ export default function CartClient() {
       await removeCartItem(itemId);
       toast.success(t('cart.removed'));
     } catch {
-      toast.error('Remove failed.');
+      toast.error(t('cart.removeFailed'));
     }
   }
 
@@ -79,7 +79,7 @@ export default function CartClient() {
       <h1 className="font-serif text-3xl font-bold text-text mb-4">{t('cart.title')}</h1>
       <p className="text-text-muted mb-6">{t('cart.empty')}</p>
       <Link href="/products" className="inline-flex items-center px-7 py-3 bg-brand text-white rounded-lg hover:bg-brand-light transition-colors font-medium">
-        Shop Now
+        {t('cart.shopNow')}
       </Link>
       <div className="text-left">
         <RecommendedProducts />
@@ -137,23 +137,23 @@ export default function CartClient() {
         {/* Summary */}
         <div className="md:col-span-1">
           <div className="sticky top-24 p-6 rounded-xl border border-border bg-surface">
-            <h2 className="font-serif text-lg font-semibold text-text mb-4">Order Summary</h2>
+            <h2 className="font-serif text-lg font-semibold text-text mb-4">{t('checkout.orderSummary')}</h2>
             <div className="space-y-2 text-sm text-text-muted">
               <div className="flex justify-between">
                 <span>{t('cart.subtotal')}</span>
                 <span className="text-text font-medium">{formatPrice(subtotal)}</span>
               </div>
               <div className="flex justify-between">
-                <span>Shipping</span>
-                <span>Calculated at checkout</span>
+                <span>{t('checkout.shipping')}</span>
+                <span>{t('cart.shippingCalculated')}</span>
               </div>
             </div>
             <div className="mt-4 pt-4 border-t border-border flex justify-between font-semibold text-text">
-              <span>Total</span>
+              <span>{t('checkout.total')}</span>
               <span>{formatPrice(subtotal)}</span>
             </div>
             <Link href="/checkout">
-              <Button className="w-full mt-6">Proceed to Checkout</Button>
+              <Button className="w-full mt-6">{t('cart.proceedToCheckout')}</Button>
             </Link>
           </div>
         </div>

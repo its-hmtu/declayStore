@@ -101,16 +101,16 @@ export default function CheckoutClient() {
 
   async function applyCoupon() {
     const token = auth.getToken();
-    if (!token) { toast.error('Please sign in to use a coupon code.'); return; }
+    if (!token) { toast.error(t('checkout.couponSignInRequired')); return; }
     if (!code.trim()) return;
     setApplying(true);
     try {
       const { data } = await discountsApi.validate(token, code.trim());
       setDiscount(data);
-      toast.success('Coupon applied.');
+      toast.success(t('checkout.couponApplied'));
     } catch (err: unknown) {
       setDiscount(null);
-      toast.error(err instanceof Error ? err.message : 'Invalid coupon code.');
+      toast.error(err instanceof Error ? err.message : t('checkout.couponInvalid'));
     } finally {
       setApplying(false);
     }
@@ -165,7 +165,7 @@ export default function CheckoutClient() {
       setClientSecret(data.clientSecret);
       setOrderId(data.order.id);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Checkout failed.');
+      toast.error(err instanceof Error ? err.message : t('checkout.failed'));
     } finally {
       setCreatingOrder(false);
     }
@@ -173,13 +173,12 @@ export default function CheckoutClient() {
 
   const items    = cart?.items ?? [];
   const subtotal = items.reduce((s, i) => s + effectivePrice(i.variant, i.variant?.product?.campaignDiscountPercent) * i.quantity, 0);
-  const applicableMethods = shippingMethods.filter((m) => m.zone === 'all' || m.zone === zone);
-  const selectedMethod    = applicableMethods.find((m) => m.id === shippingMethodId) ?? null;
-  const shippingFee       = selectedMethod
-    ? (selectedMethod.freeOver != null && subtotal >= Number(selectedMethod.freeOver) ? 0 : Number(selectedMethod.fee))
-    : 0;
-  // M-22: phí theo dịch vụ GHN đang chọn; dùng bảng phí phẳng cũ khi chưa báo được.
-  const shippingFeeVnd = selectedOption ? selectedOption.feeVnd : shippingFee;
+  // M-22: phí LUÔN theo dịch vụ GHN đang chọn.
+  // Trước đây chỗ này rơi về bảng phí phẳng khi chưa có báo giá, nên `total` cộng
+  // một khoản mà dòng "Phí vận chuyển" bên dưới lại hiển thị "—" — khách thấy hai
+  // con số không khớp nhau. Chưa báo được giá thì phí là 0 và nút đặt hàng vẫn
+  // khoá (xem `canOrder`), nên không có đơn nào bị tính thiếu.
+  const shippingFeeVnd = selectedOption?.feeVnd ?? 0;
   const total    = Math.max(0, subtotal - (discount?.discountAmount ?? 0) + shippingFeeVnd);
   // M-13: không cho đặt hàng khi chưa tính được phí — nếu không, khách sẽ
   // chốt một tổng tiền mà cửa hàng chưa biết chi phí giao là bao nhiêu.
@@ -239,7 +238,7 @@ export default function CheckoutClient() {
   if (clientSecret && orderId) {
     return (
       <div className="max-w-xl mx-auto px-4 sm:px-6 py-12">
-        <h1 className="font-serif text-3xl font-bold text-text mb-8">Payment</h1>
+        <h1 className="font-serif text-3xl font-bold text-text mb-8">{t('checkout.payment')}</h1>
         <Elements stripe={stripePromise} options={{ clientSecret }}>
           <StripePaymentForm orderId={orderId} />
         </Elements>
@@ -352,8 +351,19 @@ export default function CheckoutClient() {
                       {o.leadtimeDays ? t('shipping.leadDays', { days: o.leadtimeDays }) : o.description}
                     </p>
                   </div>
-                  <span className="text-sm font-medium text-text">
-                    {o.freeShipping || o.feeVnd === 0 ? t('shipping.free') : formatPrice(o.feeVnd)}
+                  {/* Cửa hàng gánh cước: hiện cước GHN gạch ngang để khách thấy
+                      giá trị được tặng, rồi mới tới chữ "Miễn phí". */}
+                  <span className="text-sm text-right shrink-0">
+                    {o.freeShipping || o.feeVnd === 0 ? (
+                      <>
+                        {o.carrierFeeVnd > 0 && (
+                          <span className="block text-text-faint line-through">{formatPrice(o.carrierFeeVnd)}</span>
+                        )}
+                        <span className="block font-medium text-success">{t('shipping.free')}</span>
+                      </>
+                    ) : (
+                      <span className="font-medium text-text">{formatPrice(o.feeVnd)}</span>
+                    )}
                   </span>
                 </label>
               ))}
@@ -384,12 +394,12 @@ export default function CheckoutClient() {
               <input type="radio" name="payMethod" checked={payMethod === 'vnpay'} onChange={() => setPayMethod('vnpay')} className="accent-brand" />
               <span className="text-sm text-text">{t('checkout.vnpay')}</span>
             </label>
-            {isMember && (
+            {/* {isMember && (
               <label className={`flex items-center gap-3 p-4 rounded-xl border cursor-pointer transition-colors ${payMethod === 'stripe' ? 'border-brand bg-brand-faint' : 'border-border hover:border-brand-lighter'}`}>
                 <input type="radio" name="payMethod" checked={payMethod === 'stripe'} onChange={() => setPayMethod('stripe')} className="accent-brand" />
                 <span className="text-sm text-text">{t('checkout.card')}</span>
               </label>
-            )}
+            )} */}
           </div>
         </div>
 
@@ -420,9 +430,20 @@ export default function CheckoutClient() {
               <span>
                 {quoting
                   ? t('shipping.calculating')
-                  : selectedOption
-                    ? (selectedOption.freeShipping || selectedOption.feeVnd === 0 ? t('shipping.free') : formatPrice(selectedOption.feeVnd))
-                    : '—'}
+                  : !selectedOption
+                    ? '—'
+                    : selectedOption.freeShipping || selectedOption.feeVnd === 0
+                      ? (
+                        <>
+                          {selectedOption.carrierFeeVnd > 0 && (
+                            <span className="text-text-faint line-through mr-2">
+                              {formatPrice(selectedOption.carrierFeeVnd)}
+                            </span>
+                          )}
+                          <span className="text-success">{t('shipping.free')}</span>
+                        </>
+                      )
+                      : formatPrice(selectedOption.feeVnd)}
               </span>
             </div>
             <div className="pt-3 border-t border-border flex justify-between font-semibold text-text">
@@ -434,8 +455,8 @@ export default function CheckoutClient() {
             <div className="mt-4">
               {discount ? (
                 <div className="flex items-center justify-between text-sm rounded-lg border border-success/40 bg-success/10 px-3 py-2">
-                  <span className="text-success font-medium">Code “{discount.code}” applied</span>
-                  <button onClick={removeCoupon} className="text-text-muted hover:text-error">Remove</button>
+                  <span className="text-success font-medium">{t('checkout.couponAppliedLabel', { code: discount.code })}</span>
+                  <button onClick={removeCoupon} className="text-text-muted hover:text-error">{t('cart.remove')}</button>
                 </div>
               ) : (
                 <div className="flex gap-2">
@@ -458,6 +479,7 @@ export default function CheckoutClient() {
 }
 
 function StripePaymentForm({ orderId }: { orderId: number }) {
+  const { t } = useT();
   const stripe   = useStripe();
   const elements = useElements();
   const [loading, setLoading] = useState(false);
@@ -471,7 +493,7 @@ function StripePaymentForm({ orderId }: { orderId: number }) {
       confirmParams: { return_url: `${window.location.origin}/orders/${orderId}?payment=success` },
     });
     if (error) {
-      toast.error(error.message ?? 'Payment failed.');
+      toast.error(error.message ?? t('checkout.paymentFailed'));
       setLoading(false);
     }
   }
@@ -479,7 +501,7 @@ function StripePaymentForm({ orderId }: { orderId: number }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <PaymentElement />
-      <Button type="submit" loading={loading} disabled={!stripe} className="w-full">Pay Now</Button>
+      <Button type="submit" loading={loading} disabled={!stripe} className="w-full">{t('checkout.payNow')}</Button>
     </form>
   );
 }

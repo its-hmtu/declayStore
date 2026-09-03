@@ -76,6 +76,11 @@ const config = {
     // Chính sách phí của cửa hàng (VND).
     freeOverVnd: Number(process.env.SHIPPING_FREE_OVER_VND) || 0,
     subsidyVnd: Number(process.env.SHIPPING_SUBSIDY_VND) || 0,
+    // Chính sách hiện tại: KHÁCH KHÔNG TRẢ PHÍ SHIP, cửa hàng gánh toàn bộ cước.
+    // Mặc định BẬT. Đặt SHIPPING_FREE_ALL=false để quay lại thu phí theo
+    // freeOverVnd/subsidyVnd. Khi bật, hai biến đó không còn tác dụng với khách
+    // — nhưng cước GHN vẫn được tính và lưu để biết cửa hàng đang chịu bao nhiêu.
+    freeAll: (process.env.SHIPPING_FREE_ALL ?? 'true') !== 'false',
     // M-27: job tự động kéo trạng thái vận đơn từ GHN (lưới an toàn khi webhook
     // không tới — server ngủ, chưa đăng ký URL). Mặc định BẬT khi có token thật;
     // đặt GHN_SYNC_ENABLED=false để tắt hẳn. KHÔNG chạy ở chế độ mock (getOrderStatus

@@ -142,6 +142,33 @@ export interface TopSkuReport {
 
 export interface ProductViewRow { id: number; name: string; slug: string; views: number }
 
+/** M-52: one calendar day of trade, in shop-local time. */
+export interface DailySalesRow {
+  /** `YYYY-MM-DD`. */
+  date: string;
+  revenue: number;
+  orderCount: number;
+  unitsSold: number;
+}
+
+export interface DailySalesReport {
+  period: string;
+  from: string | null;
+  to: string;
+  /** Continuous — days with no sales are present as zeros, never skipped. */
+  rows: DailySalesRow[];
+  totals: {
+    revenue: number;
+    orderCount: number;
+    unitsSold: number;
+    dayCount: number;
+    averageDailyRevenue: number;
+    averageOrderValue: number;
+  };
+  /** The best-selling day, or null when nothing sold in the range. */
+  best: DailySalesRow | null;
+}
+
 export interface Collection {
   id: number;
   name: string;
@@ -291,13 +318,54 @@ export interface OrderItem {
   variant?: { id: number; name: string; images: string[] } | null;
 }
 
+/* ── Payment & Refund (trang admin dùng) ───────────────── */
+export interface OrderPayment {
+  id: number;
+  orderId: number;
+  /** 'vnpay' | 'bank_transfer' | 'cod' | 'stripe' */
+  method: string | null;
+  provider: string | null;
+  providerRef: string | null;
+  amount: string;
+  currency: string;
+  status: 'pending' | 'succeeded' | 'failed';
+  /** M-07: đối soát tiền mặt COD. */
+  reconciledAt: string | null;
+  reconciledAmount: string | null;
+  reconcileNote: string | null;
+  createdAt: string;
+}
+
+export interface OrderRefund {
+  id: number;
+  orderId: number;
+  amount: string;
+  currency: string;
+  reason: string | null;
+  status: 'pending' | 'succeeded' | 'failed';
+  method: 'vnpay' | 'stripe' | 'bank_transfer' | null;
+  type: 'cancel' | 'return' | null;
+  createdAt: string;
+}
+
 export interface Order {
   id: number;
   /** M-16: mã hiển thị cho khách (DC-YYMMDD-XXXX). Dùng cái này, không dùng id. */
   orderCode: string;
-  userId: number;
+  userId: number | null;
   status: OrderStatus;
   totalAmount: string;
+  /** Khách vãng lai không có bản ghi User — liên hệ nằm ngay trên đơn. */
+  guestName?: string | null;
+  guestEmail?: string | null;
+  guestPhone?: string | null;
+  user?: { id: number; fullName: string | null; email: string; phoneNumber: string | null } | null;
+  payments?: OrderPayment[];
+  refunds?: OrderRefund[];
+  /** Cước GHN đã báo lúc đặt — đối chiếu với `shipment.cost` (cước thật). */
+  shippingFeeQuoted?: string | null;
+  /** M-29 (P13): đơn đã trả MỘT PHẦN, trạng thái vẫn 'delivered'. */
+  partialReturned?: boolean;
   // M-30: tách tiền để hiển thị bảng thanh toán.
   subtotal?: string;
   shippingFee?: string;

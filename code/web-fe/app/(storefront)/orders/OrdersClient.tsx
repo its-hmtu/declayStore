@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { Order } from '@/lib/types';
 import { ordersApi } from '@/lib/api';
 import { auth } from '@/lib/auth';
+import { useT } from '@/lib/i18n/LocaleProvider';
 import Badge from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatPrice } from '@/lib/utils';
@@ -20,16 +21,9 @@ const STATUS_VARIANT: Record<string, 'default' | 'success' | 'warning' | 'error'
   cancelled:       'error',
 };
 
-const STATUS_LABEL: Record<string, string> = {
-  pending_payment: 'Pending Payment',
-  paid:            'Paid',
-  processing:      'Processing',
-  shipped:         'Shipped',
-  delivered:       'Delivered',
-  cancelled:       'Cancelled',
-};
-
 export default function OrdersClient() {
+  const { t, locale } = useT();
+  const dateLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
   const [orders,  setOrders]  = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -60,19 +54,19 @@ export default function OrdersClient() {
 
   if (!auth.isLoggedIn()) return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center">
-      <p className="text-text-muted mb-4">Please log in to view your orders.</p>
-      <Link href="/login" className="text-brand hover:underline font-medium">Log in</Link>
+      <p className="text-text-muted mb-4">{t('orders.loginRequired')}</p>
+      <Link href="/login" className="text-brand hover:underline font-medium">{t('auth.signIn')}</Link>
     </div>
   );
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
-      <h1 className="font-serif text-3xl font-bold text-text mb-8">My Orders</h1>
+      <h1 className="font-serif text-3xl font-bold text-text mb-8">{t('orders.title')}</h1>
 
       {orders.length === 0 ? (
         <div className="py-16 text-center text-text-muted">
-          <p>You haven&apos;t placed any orders yet.</p>
-          <Link href="/products" className="mt-4 inline-block text-brand hover:underline font-medium">Start shopping</Link>
+          <p>{t('account.noOrders')}</p>
+          <Link href="/products" className="mt-4 inline-block text-brand hover:underline font-medium">{t('orders.startShopping')}</Link>
         </div>
       ) : (
         <div className="space-y-4">
@@ -95,12 +89,12 @@ export default function OrdersClient() {
                     )}
                   </div>
                   <p className="text-sm text-text-muted mt-0.5">
-                    {new Date(order.createdAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+                    {new Date(order.createdAt).toLocaleDateString(dateLocale, { month: 'long', day: 'numeric', year: 'numeric' })}
                   </p>
                 </div>
                 <div className="flex items-center gap-4">
                   <Badge variant={STATUS_VARIANT[order.status] ?? 'default'}>
-                    {STATUS_LABEL[order.status] ?? order.status}
+                    {t(`status.${order.status}`)}
                   </Badge>
                   <p className="font-semibold text-brand">{formatPrice(parseFloat(order.totalAmount))}</p>
                 </div>

@@ -47,9 +47,10 @@ export default class OrderShipmentController implements IOrderShipmentController
     sendSuccess(res, result, result.synced ? `Đã đồng bộ: ${result.ghnStatus}` : 'GHN chưa có trạng thái mới');
   });
 
-  adminSimulate = asyncHandler(async (req: Request, res: Response) => {
-    const shipment = await this.shipmentService.simulate(Number(req.params.orderId), req.body.status);
-    sendSuccess(res, shipment, 'Tracking simulated');
+  /** ⚠️ THAO TÁC GHI: huỷ vận đơn thật bên GHN. */
+  adminCancelGhn = asyncHandler(async (req: Request, res: Response) => {
+    const shipment = await this.shipmentService.cancelGhnShipment(Number(req.params.orderId));
+    sendSuccess(res, shipment, 'Đã huỷ vận đơn GHN');
   });
 
   adminUpdate = asyncHandler(async (req: Request, res: Response) => {

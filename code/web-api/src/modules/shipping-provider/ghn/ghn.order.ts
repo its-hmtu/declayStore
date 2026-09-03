@@ -5,8 +5,9 @@
  * hoặc thu sai của khách. Ba luật quan trọng nhất:
  *
  *  1. `payment_type_id` — AI trả cước.
- *     Khách đã trả phí ship trong đơn hàng rồi, nên CỬA HÀNG trả cho GHN (=1).
- *     Đặt =2 nghĩa là shipper thu thêm phí ship của khách lần nữa.
+ *     Chính sách cửa hàng: khách KHÔNG trả phí vận chuyển, cửa hàng gánh toàn
+ *     bộ cước (=1). Đặt =2 nghĩa là shipper thu phí ship của khách — vừa sai
+ *     chính sách, vừa thu một khoản khách chưa từng đồng ý.
  *
  *  2. `cod_amount` — số tiền shipper thu hộ.
  *     Đơn trả trước (VNPay/thẻ) PHẢI bằng 0. Để nguyên tổng đơn nghĩa là thu
@@ -15,6 +16,10 @@
  *  3. `client_order_code` — mã đơn của mình.
  *     Tài liệu GHN: gọi lại với cùng mã sẽ trả về vận đơn cũ thay vì tạo mới.
  *     Đây là cơ chế chống tạo trùng khi admin bấm hai lần hoặc mạng chập chờn.
+ *
+ * `insurance_value` và `cod_amount` đều làm GHN tính thêm phí (`insurance_fee`,
+ * `cod_fee`). Bước báo giá ở `GhnService.quote` phải khai đúng hai giá trị này,
+ * nếu không cước báo cho khách và cước GHN thu thật sẽ không bao giờ khớp.
  */
 
 /** Giới hạn GHN công bố cho API tạo đơn. */

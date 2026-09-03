@@ -8,7 +8,14 @@ export interface IAssistantMessageInput {
 
 export interface IAssistantService {
   streamReply(res: Response, input: IAssistantMessageInput, adminId: number): Promise<void>;
-  confirm(res: Response, pendingId: string, approved: boolean, adminId: number): Promise<void>;
+  confirm(
+    res: Response,
+    pendingId: string,
+    approved: boolean,
+    adminId: number,
+    /** M-49: admin edits to the AI's proposed input, keyed by tool_use id. */
+    edits?: Record<string, unknown>,
+  ): Promise<void>;
 }
 
 export interface IAssistantController {

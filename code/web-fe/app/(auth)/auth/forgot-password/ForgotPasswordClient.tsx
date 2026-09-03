@@ -3,10 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { useT } from '@/lib/i18n/LocaleProvider';
 import { authApi } from '@/lib/api';
 import Button from '@/components/ui/Button';
 
 export default function ForgotPasswordClient() {
+  const { t } = useT();
   const [email, setEmail]     = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent]       = useState(false);
@@ -18,7 +20,7 @@ export default function ForgotPasswordClient() {
       await authApi.forgotPassword(email);
       setSent(true);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Something went wrong.');
+      toast.error(err instanceof Error ? err.message : t('common.genericError'));
     } finally {
       setLoading(false);
     }
@@ -27,11 +29,9 @@ export default function ForgotPasswordClient() {
   if (sent) {
     return (
       <div className="text-center space-y-3">
-        <p className="text-text">
-          If an account exists for <span className="font-medium">{email}</span>, a reset link has been sent.
-        </p>
-        <p className="text-sm text-text-muted">Check your inbox and spam folder.</p>
-        <Link href="/login" className="inline-block text-brand hover:underline text-sm font-medium">Back to log in</Link>
+        <p className="text-text">{t('auth.forgotPasswordSent', { email })}</p>
+        <p className="text-sm text-text-muted">{t('auth.checkInboxSpam')}</p>
+        <Link href="/login" className="inline-block text-brand hover:underline text-sm font-medium">{t('auth.backToLogin')}</Link>
       </div>
     );
   }
@@ -39,18 +39,18 @@ export default function ForgotPasswordClient() {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <div>
-        <label className="block text-sm font-medium text-text mb-1.5" htmlFor="email">Email</label>
+        <label className="block text-sm font-medium text-text mb-1.5" htmlFor="email">{t('auth.email')}</label>
         <input
           id="email" type="email" required autoComplete="email"
           value={email} onChange={(e) => setEmail(e.target.value)}
           className="w-full px-4 py-2.5 border border-border rounded-lg bg-surface focus:outline-none focus:border-brand text-text placeholder:text-text-faint"
-          placeholder="you@example.com"
+          placeholder={t('placeholder.email')}
         />
       </div>
-      <Button type="submit" loading={loading} className="w-full">Send reset link</Button>
+      <Button type="submit" loading={loading} className="w-full">{t('auth.sendResetLink')}</Button>
       <p className="text-center text-sm text-text-muted">
-        Remember your password?{' '}
-        <Link href="/login" className="text-brand hover:underline font-medium">Log in</Link>
+        {t('auth.rememberPassword')}{' '}
+        <Link href="/login" className="text-brand hover:underline font-medium">{t('auth.signIn')}</Link>
       </p>
     </form>
   );

@@ -19,14 +19,14 @@ export default function PasswordSection() {
     e.preventDefault();
     const token = auth.getToken();
     if (!token) return;
-    if (form.newPassword !== form.confirmPassword) { toast.error('Passwords do not match.'); return; }
+    if (form.newPassword !== form.confirmPassword) { toast.error(t('auth.passwordsMismatch')); return; }
     setSaving(true);
     try {
       await userApi.changePassword(token, form);
-      toast.success('Password changed.');
+      toast.success(t('account.passwordChanged'));
       setForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Could not change password.');
+      toast.error(err instanceof Error ? err.message : t('account.passwordChangeFailed'));
     } finally {
       setSaving(false);
     }
@@ -34,7 +34,7 @@ export default function PasswordSection() {
 
   return (
     <section className="">
-      <h2 className="font-serif text-xl font-semibold text-text flex items-center gap-2 mb-5"><KeyRound size={18} /> Change password</h2>
+      <h2 className="font-serif text-xl font-semibold text-text flex items-center gap-2 mb-5"><KeyRound size={18} /> {t('accountNav.password')}</h2>
       <form onSubmit={save} className="space-y-4 max-w-md">
         <div>
           <Label>{t('account.currentPassword')}</Label>

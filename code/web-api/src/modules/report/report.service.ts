@@ -4,12 +4,28 @@ import { Order, OrderItem } from '@/modules/order/order.entity';
 import ProductVariant from '@/modules/product-variant/product-variant.entity';
 import Product from '@/modules/product/product.entity';
 import {
-  rankSkus, summariseSales, summariseCampaigns, periodStart,
-  type SkuSalesRow, type RankedSku, type CampaignPerformanceRow,
+  rankSkus, summariseSales, summariseCampaigns, periodStart, buildDailySeries,
+  type SkuSalesRow, type RankedSku, type CampaignPerformanceRow, type DailySalesReport,
 } from './report.metrics';
 
 // Orders in these states count as a completed sale (same rule as product metrics).
 const PURCHASED_STATUSES = ['paid', 'processing', 'shipped', 'delivered'];
+
+/**
+ * M-52: days are bucketed in shop-local time, not UTC.
+ *
+ * Vietnam is UTC+7, so an order placed at 09:00 local lands on the previous UTC
+ * day. Grouping on the raw timestamp would scatter each morning's sales into
+ * yesterday's row — the daily report would disagree with the order list an admin
+ * is looking at, and the disagreement would be worst in the morning.
+ */
+const SHOP_TZ = 'Asia/Ho_Chi_Minh';
+
+/** `YYYY-MM-DD` for an instant, read in shop-local time. */
+function localDate(at: Date): string {
+  // `en-CA` formats as YYYY-MM-DD, which is what the SQL side emits too.
+  return at.toLocaleDateString('en-CA', { timeZone: SHOP_TZ });
+}
 
 export interface TopSkuReport {
   period: string;
@@ -79,6 +95,60 @@ export default class ReportService {
       rows: rankSkus(rows, limit),
       totals: summariseSales(rows),
     };
+  }
+
+  /**
+   * M-52: revenue, orders and units per calendar day.
+   *
+   * Revenue is summed from order lines rather than `orders.total_amount` so it
+   * matches `topSkus` to the dong. The order total also carries shipping and
+   * order-level discounts, which would make the two reports disagree on the same
+   * day and leave nobody able to say which one is right.
+   */
+  async dailyRevenue(period = '30d'): Promise<DailySalesReport> {
+    const from = periodStart(period);
+
+    const raw = (await sequelize.query(
+      /**
+       * `bind`, not `replacements`. Replacements are textual: an array becomes
+       * `'paid','processing'`, which turns `ANY(...)` into a syntax error. Bind
+       * parameters are sent to Postgres as values, so the array arrives as one.
+       *
+       * The timezone is interpolated because it is a module constant, and a bind
+       * parameter in `AT TIME ZONE` has no type Postgres can infer.
+       */
+      `SELECT to_char((o.created_at AT TIME ZONE '${SHOP_TZ}')::date, 'YYYY-MM-DD') AS "date",
+              COALESCE(SUM(oi.quantity * oi.price_at_purchase), 0)                  AS "revenue",
+              COUNT(DISTINCT o.id)                                                  AS "orderCount",
+              COALESCE(SUM(oi.quantity), 0)                                         AS "unitsSold"
+         FROM orders o
+         JOIN order_items oi ON oi.order_id = o.id
+        WHERE o.status = ANY($statuses)
+          AND ($from::timestamptz IS NULL OR o.created_at >= $from)
+        GROUP BY 1
+        ORDER BY 1`,
+      {
+        bind: { statuses: PURCHASED_STATUSES, from: from ? from.toISOString() : null },
+        type: QueryTypes.SELECT,
+      },
+    )) as Array<{ date: string; revenue: string; orderCount: string; unitsSold: string }>;
+
+    const rows = raw.map((r) => ({
+      date: r.date,
+      revenue: Number(r.revenue) || 0,
+      orderCount: Number(r.orderCount) || 0,
+      unitsSold: Number(r.unitsSold) || 0,
+    }));
+
+    /**
+     * "All time" has no fixed start, so it begins at the first day that sold
+     * anything. Falling back to today would collapse the whole history into a
+     * single row on a shop with no orders yet.
+     */
+    const today = localDate(new Date());
+    const start = from ? localDate(from) : rows[0]?.date ?? today;
+
+    return buildDailySeries(rows, { from: start, to: today }, period);
   }
 
   /**

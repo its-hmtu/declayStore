@@ -8,6 +8,7 @@ import { Search, X } from 'lucide-react';
 import type { Product } from '@/lib/types';
 import { productsApi } from '@/lib/api';
 import { cn, formatPrice } from '@/lib/utils';
+import { useT } from '@/lib/i18n/LocaleProvider';
 
 export default function SearchBox({
   variant = 'desktop',
@@ -18,6 +19,7 @@ export default function SearchBox({
   onNavigate?: () => void;
   popularTerms?: string[];
 }) {
+  const { t } = useT();
   const router = useRouter();
   const [query, setQuery]     = useState('');
   const [results, setResults] = useState<Product[]>([]);
@@ -103,9 +105,9 @@ export default function SearchBox({
   const resultsList = (
     <>
       {loading && results.length === 0 ? (
-        <p className="px-1 py-3 text-sm text-text-muted">Searching…</p>
+        <p className="px-1 py-3 text-sm text-text-muted">{t('search.searching')}</p>
       ) : results.length === 0 ? (
-        <p className="px-1 py-3 text-sm text-text-muted">No products found.</p>
+        <p className="px-1 py-3 text-sm text-text-muted">{t('shop.noProducts')}</p>
       ) : (
         <ul className="flex flex-col gap-1">
           {results.map((p) => {
@@ -145,7 +147,7 @@ export default function SearchBox({
           onClick={() => goToResults()}
           className="mt-2 inline-flex items-center gap-1.5 text-sm text-brand hover:underline"
         >
-          <Search size={14} /> See all results for “{query.trim()}”
+          <Search size={14} /> {t('search.seeAllResultsFor', { term: query.trim() })}
         </button>
       )}
     </>
@@ -160,8 +162,8 @@ export default function SearchBox({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search products…"
-          aria-label="Search products"
+          placeholder={t('common.search')}
+          aria-label={t('common.search')}
           className="flex-1 min-w-0 bg-transparent text-sm text-text placeholder:text-text-faint focus:outline-none"
         />
       </form>
@@ -174,11 +176,11 @@ export default function SearchBox({
       <button
         type="button"
         onClick={open}
-        aria-label="Search"
+        aria-label={t('nav.search')}
         className="inline-flex items-center gap-2 h-9 w-44 lg:w-64 xl:w-72 pl-3 pr-4 rounded-full bg-surface-alt text-text-muted hover:bg-border/60 transition-colors"
       >
         <Search size={18} className="shrink-0" />
-        <span className="text-sm truncate">Search</span>
+        <span className="text-sm truncate">{t('nav.search')}</span>
       </button>
 
       {mounted && (
@@ -221,19 +223,19 @@ export default function SearchBox({
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search products…"
-                  aria-label="Search products"
+                  placeholder={t('common.search')}
+                  aria-label={t('common.search')}
                   className="flex-1 min-w-0 bg-transparent text-base text-text placeholder:text-text-faint focus:outline-none"
                 />
                 {query && (
-                  <button type="button" onClick={() => { setQuery(''); setResults([]); inputRef.current?.focus(); }} aria-label="Clear search" className="text-text-faint hover:text-text">
+                  <button type="button" onClick={() => { setQuery(''); setResults([]); inputRef.current?.focus(); }} aria-label={t('search.clear')} className="text-text-faint hover:text-text">
                     <X size={16} />
                   </button>
                 )}
               </form>
 
               <button type="button" onClick={close} className="shrink-0 text-sm font-medium text-text-muted hover:text-text px-1">
-                Cancel
+                {t('common.cancel')}
               </button>
             </div>
 
@@ -243,16 +245,16 @@ export default function SearchBox({
                 resultsList
               ) : popularTerms.length > 0 ? (
                 <div className="pt-1">
-                  <p className="eyebrow mb-3">Popular Search Terms</p>
+                  <p className="eyebrow mb-3">{t('search.popularTerms')}</p>
                   <div className="flex flex-wrap gap-2">
-                    {popularTerms.map((t) => (
+                    {popularTerms.map((term) => (
                       <button
-                        key={t}
+                        key={term}
                         type="button"
-                        onClick={() => goToResults(t)}
+                        onClick={() => goToResults(term)}
                         className="px-4 py-2 rounded-full border border-border text-sm text-text-muted hover:border-brand hover:text-brand transition-colors"
                       >
-                        {t}
+                        {term}
                       </button>
                     ))}
                   </div>

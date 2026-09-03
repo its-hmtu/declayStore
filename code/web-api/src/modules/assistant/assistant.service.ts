@@ -7,6 +7,9 @@ import { redisOperations } from '@/lib/redis';
 import { ChatSession, ChatMessage } from '@/modules/chat/chat.entity';
 import { httpError } from '@/utils/http-error';
 import { ADMIN_TOOLS, ADMIN_TOOL_DEFINITIONS } from './assistant.tools';
+import { toFormLayout, mergeToolInput, diffKeys, humanise } from './assistant.form';
+import { createLookupLoader, resolveLookups } from './assistant.lookups';
+import { TOOL_GROUPS } from './assistant.layout';
 import { recordAudit } from '@/lib/audit';
 import type { IAssistantService, IAssistantMessageInput } from './assistant.interface';
 
@@ -22,11 +25,18 @@ You help admins manage the store via tools:
 - Orders: look up orders, list by status, change order status
 - Content: list and publish articles
 - Marketing: create discount codes and storefront banners
+- Reports: daily revenue/orders/units, and best-selling products
 
 Rules:
 - Always use tools for live data and for taking actions — never fabricate IDs, prices, or statuses.
 - When creating a product by category name and that category does not exist, ask the admin if they want to create the category instead of asking whether it already exists.
-- Destructive actions (changing order status, publishing an article, deleting a product) require admin confirmation. The system enforces this: when you call such a tool, it will pause and ask the admin to approve before it runs. Call the tool as normal; do not ask for confirmation yourself in text.
+- EVERY action that changes data (creating or updating a product or category, creating a discount or banner, changing an order status, publishing an article, deleting a product) is reviewed by the admin before it runs. The system enforces this: the call pauses, the admin sees your proposed values in an editable form, and may adjust them before approving. Call the tool as normal with your best values — do not ask for confirmation yourself in text, and do not ask the admin to retype what you can propose.
+- Because the admin can edit your values, propose complete ones rather than leaving optional fields out for them to fill in.
+- The review form IS the intake form. When the admin states an intent to change data but has not given the details (e.g. "create a new product", "add a discount code", "update an order"), call the tool immediately with your best guesses — placeholders or empty strings for anything you genuinely cannot infer — so the form opens and they can type into it. Do NOT reply with a list of questions asking them to supply the fields in chat; that is exactly what the form exists to avoid.
+- Only ask in text when the ambiguity is about WHICH tool or WHICH record to act on (e.g. "update the order" with no order in sight), not about what to put in a field.
+- A product needs a price to be sellable. create_product takes the price, stock and parcel fields directly — leave \`variants\` empty and they become the product's single "Standard" variant. Only fill \`variants\` when the piece genuinely comes in several sizes or colours, and then give every one of them its own price.
+- Never invent a numeric ID. ID fields (categoryId, orderId, product/article id) are shown to the admin as a dropdown of names — leave one blank rather than guessing, and they will pick. Supply an ID only when a read tool returned it, or a name (categoryName) that the form resolves for you.
+- For any question about sales, revenue, trends or "how are we doing", call the report tools rather than adding up orders yourself. Quote the figures as they come back, name the period they cover, and say plainly when a period has no sales instead of implying a trend from a handful of days.
 - Be precise and concise. Confirm what you did, referencing the affected IDs.`;
 
 interface PendingState {
@@ -39,9 +49,31 @@ interface PendingState {
 }
 
 export default class AssistantService implements IAssistantService {
-  private async safeExecute(name: string, input: unknown, adminId: number): Promise<string> {
+  private async safeExecute(
+    name: string,
+    input: unknown,
+    adminId: number,
+    /**
+     * M-49: present when the admin reviewed this call. Recorded alongside the
+     * executed input so an audit reader can tell what the AI wanted from what the
+     * human allowed — the two are no longer the same thing.
+     */
+    review?: { proposed: unknown; editedFields: string[] },
+  ): Promise<string> {
     const tool = ADMIN_TOOLS[name];
     if (!tool) return `Error: unknown tool ${name}`;
+
+    const audit = {
+      input,
+      ...(review
+        ? {
+            aiProposed: review.proposed,
+            editedFields: review.editedFields,
+            reviewed: true,
+          }
+        : {}),
+    };
+
     try {
       const result = await tool.execute(input, { adminId });
       void recordAudit({
@@ -50,7 +82,7 @@ export default class AssistantService implements IAssistantService {
         action: name,
         source: 'ai_assistant',
         status: 'success',
-        metadata: { input },
+        metadata: audit,
       });
       return JSON.stringify(result);
     } catch (err) {
@@ -61,7 +93,7 @@ export default class AssistantService implements IAssistantService {
         action: name,
         source: 'ai_assistant',
         status: 'error',
-        metadata: { input, error: message },
+        metadata: { ...audit, error: message },
       });
       return `Error: ${message}`;
     }
@@ -93,8 +125,8 @@ export default class AssistantService implements IAssistantService {
   }
 
   /**
-   * Runs the stream → tool loop until the model finishes (end_turn) or a
-   * destructive tool is requested, at which point it pauses for confirmation.
+   * Runs the stream → tool loop until the model finishes (end_turn) or a WRITE
+   * tool is requested, at which point it pauses for admin review (M-49).
    */
   private async runLoop(
     res: Response,
@@ -130,29 +162,65 @@ export default class AssistantService implements IAssistantService {
       const toolUses = final.content.filter(
         (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use',
       );
-      const hasDestructive = toolUses.some((b) => ADMIN_TOOLS[b.name]?.destructive);
+      // M-49: ANY write pauses the turn, not only the destructive ones.
+      const hasWrite = toolUses.some((b) => ADMIN_TOOLS[b.name]?.writes);
 
-      // A destructive tool anywhere in the turn pauses the whole turn — we can't
-      // continue until every tool_use in it has a result, so confirm first.
-      if (hasDestructive) {
+      // We cannot continue until every tool_use in the turn has a result, so the
+      // whole turn waits even if only one of its tools writes.
+      if (hasWrite) {
         const pendingId = randomUUID();
+
+        /**
+         * M-50: ID fields are turned into name pickers before the form is sent.
+         * The loader is shared across the turn so two tool uses that both need
+         * the product list hit the database once.
+         */
+        const load = createLookupLoader();
+        const actions = [];
+        for (const b of toolUses) {
+          const tool = ADMIN_TOOLS[b.name];
+          const lookups = await resolveLookups(b.name, b.input, load);
+          const layout = tool
+            ? toFormLayout(tool.definition.input_schema, {
+                options: lookups.options,
+                hidden: lookups.hidden,
+                required: lookups.required,
+                labels: lookups.labels,
+                groups: TOOL_GROUPS[b.name],
+              })
+            : { fields: [], groups: [] };
+
+          actions.push({
+            id: b.id,
+            name: b.name,
+            title: humanise(b.name),
+            summary: tool?.definition.description ?? '',
+            // The normalised input, so a dropdown opens on the option the model
+            // meant rather than blank.
+            input: lookups.input,
+            writes: !!tool?.writes,
+            destructive: !!tool?.destructive,
+            // M-49: the form the admin edits, derived from the tool's own
+            // schema so it can never describe fewer fields than execute() uses.
+            fields: layout.fields,
+            // M-51: tabs, for the tools with enough fields to need them. Empty
+            // means one flat list, which is what every other tool renders.
+            groups: layout.groups,
+          });
+        }
+
         const pending: PendingState = {
           ...state,
-          toolUses: toolUses.map((b) => ({ id: b.id, name: b.name, input: b.input })),
+          // Store what the form showed, not the raw proposal — otherwise an
+          // untouched approval would re-run with the alias the admin never saw.
+          toolUses: actions.map((a) => ({ id: a.id, name: a.name, input: a.input })),
         };
         await redisOperations.set(`${PENDING_PREFIX}${pendingId}`, pending, PENDING_TTL);
-        sendSSE(res, 'confirm', {
-          pendingId,
-          actions: toolUses.map((b) => ({
-            name: b.name,
-            input: b.input,
-            destructive: !!ADMIN_TOOLS[b.name]?.destructive,
-          })),
-        });
+        sendSSE(res, 'confirm', { pendingId, actions });
         return;
       }
 
-      // All non-destructive — execute and continue
+      // Reads only — nothing changes, so run them and continue.
       const toolResults: Anthropic.ToolResultBlockParam[] = [];
       for (const b of toolUses) {
         state.accToolCalls.push({ name: b.name, input: b.input });
@@ -193,7 +261,14 @@ export default class AssistantService implements IAssistantService {
     await this.runLoop(res, state, adminId);
   }
 
-  async confirm(res: Response, pendingId: string, approved: boolean, adminId: number): Promise<void> {
+  async confirm(
+    res: Response,
+    pendingId: string,
+    approved: boolean,
+    adminId: number,
+    /** M-49: per-tool-use overrides typed by the admin in the review modal. */
+    edits?: Record<string, unknown>,
+  ): Promise<void> {
     const key = `${PENDING_PREFIX}${pendingId}`;
     const pending = (await redisOperations.get(key)) as PendingState | null;
     if (!pending) throw httpError(404, 'No pending action found, or it has expired');
@@ -205,9 +280,26 @@ export default class AssistantService implements IAssistantService {
     const toolResults: Anthropic.ToolResultBlockParam[] = [];
     for (const tu of pending.toolUses) {
       if (approved) {
+        /**
+         * M-49: run what the admin approved, not what the AI proposed. The merge
+         * keeps only keys the tool's schema declares — the edited payload comes
+         * from the browser, so it cannot be trusted to name its own fields.
+         */
+        const tool = ADMIN_TOOLS[tu.name];
+        const proposed = (tu.input ?? {}) as Record<string, unknown>;
+        const finalInput = tool
+          ? mergeToolInput(tool.definition.input_schema, proposed, edits?.[tu.id])
+          : proposed;
+        const changed = diffKeys(proposed, finalInput);
+
         sendSSE(res, 'tool', { name: tu.name });
-        const out = await this.safeExecute(tu.name, tu.input, adminId);
-        pending.accToolCalls.push({ name: tu.name, input: tu.input });
+        const out = await this.safeExecute(tu.name, finalInput, adminId, {
+          proposed,
+          editedFields: changed,
+        });
+        // Record what actually ran; `editedFields` marks a corrected review as
+        // distinct from a rubber-stamped one.
+        pending.accToolCalls.push({ name: tu.name, input: finalInput, editedFields: changed });
         toolResults.push({ type: 'tool_result', tool_use_id: tu.id, content: out });
       } else {
         toolResults.push({

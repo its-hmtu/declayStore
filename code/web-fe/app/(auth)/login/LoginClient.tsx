@@ -26,11 +26,11 @@ export default function LoginClient() {
     try {
       const { data } = await authApi.login(form.email, form.password);
       auth.setTokens(data.accessToken, data.refreshToken);
-      toast.success('Logged in!');
+      toast.success(t('auth.loggedIn'));
       router.push('/');
       router.refresh();
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Login failed.');
+      toast.error(err instanceof Error ? err.message : t('auth.loginFailed'));
     } finally {
       setLoading(false);
     }
@@ -45,7 +45,7 @@ export default function LoginClient() {
           value={form.email} onChange={handleChange}
           autoComplete="email"
           className="w-full px-4 py-2.5 border border-border rounded-lg bg-surface focus:outline-none focus:border-brand text-text placeholder:text-text-faint"
-          placeholder="you@example.com"
+          placeholder={t('placeholder.email')}
         />
       </div>
 
@@ -64,7 +64,7 @@ export default function LoginClient() {
         <Link href="/auth/forgot-password" className="text-sm text-brand hover:underline">{t('auth.forgotPassword')}</Link>
       </div>
 
-      <Button type="submit" loading={loading} className="w-full">Log In</Button>
+      <Button type="submit" loading={loading} className="w-full">{t('auth.signIn')}</Button>
 
       <div className="relative my-1">
         <div className="absolute inset-0 flex items-center">
@@ -78,8 +78,8 @@ export default function LoginClient() {
       <GoogleSignInButton />
 
       <p className="text-center text-sm text-text-muted">
-        Don&apos;t have an account?{' '}
-        <Link href="/register" className="text-brand hover:underline font-medium">Register</Link>
+        {t('auth.noAccount')}{' '}
+        <Link href="/register" className="text-brand hover:underline font-medium">{t('auth.signUp')}</Link>
       </p>
     </form>
   );

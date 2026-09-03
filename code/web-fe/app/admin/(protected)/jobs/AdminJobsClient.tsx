@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
+import Modal from '@/components/admin/Modal';
 
 export default function AdminJobsClient() {
   const [jobs,    setJobs]    = useState<Job[]>([]);
@@ -143,6 +144,8 @@ export default function AdminJobsClient() {
   );
 }
 
+const FORM_ID = 'job-form';
+
 function JobForm({ job, onSaved, onCancel }: { job?: Job; onSaved: () => void; onCancel: () => void }) {
   const isEdit = !!job;
   const [form, setForm] = useState({
@@ -177,9 +180,23 @@ function JobForm({ job, onSaved, onCancel }: { job?: Job; onSaved: () => void; o
   }
 
   return (
-    <Card className="mb-6 p-5 py-5 border-brand-lighter bg-brand-faint">
-      <form onSubmit={save} className="space-y-4">
-        <h3 className="font-medium text-text">{isEdit ? 'Edit Job' : 'New Job Listing'}</h3>
+    <Modal
+      open
+      onClose={onCancel}
+      title={isEdit ? 'Edit Job' : 'New Job Listing'}
+      size="lg"
+      // Đang gửi thì không cho đóng bằng Esc / click nền: form biến mất trong khi
+      // request vẫn chạy, admin không biết nó thành công hay không.
+      dismissable={!loading}
+      footer={
+        <>
+          <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={loading}>Cancel</Button>
+          <Button type="submit" form={FORM_ID} size="sm" loading={loading}>{isEdit ? 'Save' : 'Create'}</Button>
+        </>
+      }
+    >
+      {/* Nút submit nằm ở footer của Modal, ngoài <form> — nối lại bằng form="id". */}
+      <form id={FORM_ID} onSubmit={save} className="space-y-4">
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <Label className="mb-1.5 block text-xs">Title *</Label>
@@ -202,11 +219,7 @@ function JobForm({ job, onSaved, onCancel }: { job?: Job; onSaved: () => void; o
           <Checkbox id="cb-isopen" checked={form.isOpen} onCheckedChange={(v) => setForm((f) => ({ ...f, isOpen: v === true }))} />
           <Label htmlFor="cb-isopen" className="text-sm text-text cursor-pointer font-normal">Open for applications</Label>
         </div>
-        <div className="flex gap-2">
-          <Button type="submit" size="sm" loading={loading}>{isEdit ? 'Save' : 'Create'}</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
-        </div>
       </form>
-    </Card>
+    </Modal>
   );
 }

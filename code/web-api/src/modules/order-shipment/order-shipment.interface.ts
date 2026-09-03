@@ -44,7 +44,7 @@ export interface IOrderShipmentService {
   createViaProvider(orderId: number): Promise<IOrderShipment>;
   createGhnShipment(orderId: number): Promise<IOrderShipment>;
   syncFromGhn(orderId: number): Promise<{ synced: boolean; ghnStatus: string | null }>;
-  simulate(orderId: number, rawStatus: string): Promise<IOrderShipment>;
+  cancelGhnShipment(orderId: number): Promise<IOrderShipment>;
   update(orderId: number, data: IUpdateShipmentData): Promise<IOrderShipment>;
   remove(orderId: number): Promise<void>;
 }
@@ -54,7 +54,7 @@ export interface IOrderShipmentController {
   adminGet: RequestHandler;
   adminCreate: RequestHandler;
   adminCreateViaProvider: RequestHandler;
-  adminSimulate: RequestHandler;
+  adminCancelGhn: RequestHandler;
   adminUpdate: RequestHandler;
   adminRemove: RequestHandler;
 }

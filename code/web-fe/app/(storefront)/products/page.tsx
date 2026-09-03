@@ -5,7 +5,7 @@ import ProductSort from './ProductSort';
 import ProductsInfinite, { type ProductQuery } from './ProductsInfinite';
 import { getServerLocale } from '@/lib/i18n/server';
 
-export const metadata: Metadata = { title: 'Shop All Products' };
+export const metadata: Metadata = { title: 'Tất cả sản phẩm' };
 
 export default async function ProductsPage({
   searchParams,

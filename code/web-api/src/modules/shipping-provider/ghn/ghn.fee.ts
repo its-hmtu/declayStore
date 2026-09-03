@@ -18,12 +18,20 @@ export interface FeePolicyInput {
   freeOverVnd?: number | null;
   /** Cửa hàng trợ giá cố định mỗi đơn (VND). */
   subsidyVnd?: number | null;
+  /**
+   * Chính sách "khách không bao giờ trả phí ship" — cửa hàng gánh toàn bộ cước.
+   * Thắng mọi quy tắc khác: có bật thì ngưỡng và trợ giá không còn ý nghĩa.
+   */
+  freeAlways?: boolean;
 }
 
 export interface FeeResult {
   /** Số tiền khách phải trả cho vận chuyển. */
   customerFeeVnd: number;
-  /** Cước thực trả cho GHN — dùng để tính lãi/lỗ, không hiển thị cho khách. */
+  /**
+   * Cước thực trả cho GHN. Dùng để tính lãi/lỗ, và để hiển thị giá gạch ngang
+   * cạnh chữ "Miễn phí" khi cửa hàng gánh toàn bộ.
+   */
   carrierFeeVnd: number;
   /** Phần cửa hàng gánh. */
   shopBearsVnd: number;
@@ -36,7 +44,8 @@ export function applyFeePolicy(input: FeePolicyInput): FeeResult {
   const freeOver = input.freeOverVnd == null ? null : Number(input.freeOverVnd);
   const subsidy = Math.max(0, Number(input.subsidyVnd) || 0);
 
-  const freeShipping = freeOver != null && freeOver > 0 && subtotal >= freeOver;
+  const freeShipping = input.freeAlways === true
+    || (freeOver != null && freeOver > 0 && subtotal >= freeOver);
 
   let customerFee = freeShipping ? 0 : Math.max(0, carrierFeeVnd - subsidy);
   // Làm tròn XUỐNG đồng chẵn: phần lẻ cửa hàng chịu, khách không thấy số lạ.

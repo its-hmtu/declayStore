@@ -73,7 +73,7 @@ export default function CodClient() {
         </p>
       </div>
 
-      <Card className="p-4 py-4 mb-6 flex items-center gap-3">
+      <Card className="p-4 py-4 mb-6 flex items-center justify-between gap-3 flex-row">
         <Banknote size={18} className="text-brand" />
         <span className="text-sm text-text-muted">Outstanding cash</span>
         <span className="ml-auto font-serif text-xl font-bold text-text">{formatPrice(totalOutstanding)}</span>

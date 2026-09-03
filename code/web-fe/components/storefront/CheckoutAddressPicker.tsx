@@ -41,9 +41,9 @@ export default function CheckoutAddressPicker({
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!form.receiverName.trim() || !form.receiverPhone.trim() || !form.addressLine.trim()) {
-      return toast.error('Nhập đủ tên, số điện thoại và địa chỉ.');
+      return toast.error(t('checkout.addressFieldsRequired'));
     }
-    if (!geo.districtId || !geo.wardCode) return toast.error('Chọn Tỉnh/Quận/Phường.');
+    if (!geo.districtId || !geo.wardCode) return toast.error(t('checkout.addressGeoRequired'));
     setSaving(true);
     try {
       const { data } = await addressApi.create(token, {
@@ -60,9 +60,9 @@ export default function CheckoutAddressPicker({
       resetForm();
       setMode('list');
       onOpenChange(false);
-      toast.success('Đã thêm địa chỉ.');
+      toast.success(t('checkout.addressAdded'));
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Không lưu được địa chỉ.');
+      toast.error(err instanceof Error ? err.message : t('checkout.addressSaveFailed'));
     } finally {
       setSaving(false);
     }

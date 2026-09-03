@@ -21,9 +21,9 @@ export default function ProfilePage() {
     if (!token) { router.push('/login?next=/account/profile'); return; }
     userApi.getInfo(token)
       .then((res) => setUser(res.data))
-      .catch(() => toast.error('Failed to load profile.'))
+      .catch(() => toast.error(t('account.loadFailed')))
       .finally(() => setLoading(false));
-  }, [router]);
+  }, [router, t]);
 
   if (loading) return (
     <section className="rounded-2xl border border-border bg-surface p-6">

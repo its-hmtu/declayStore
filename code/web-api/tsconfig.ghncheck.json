@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["src/modules/shipping-provider/**/*", "src/types/**/*", "src/middlewares/**/*"]
+}

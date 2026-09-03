@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import { pagesApi } from '@/lib/api';
 import type { Page } from '@/lib/types';
+import { getServerLocale } from '@/lib/i18n/server';
 
-export const metadata: Metadata = { title: 'Terms & Conditions' };
+export const metadata: Metadata = { title: 'Điều khoản & Điều kiện' };
 
 export default async function TermsPage() {
+  const { t } = await getServerLocale();
   let page: Page | null = null;
   try {
     page = (await pagesApi.getBySlug('terms')).data;
@@ -14,9 +16,9 @@ export default async function TermsPage() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
-      <h1 className="font-serif text-4xl font-bold text-text mb-2">{page?.title ?? 'Terms & Conditions'}</h1>
+      <h1 className="font-serif text-4xl font-bold text-text mb-2">{page?.title ?? t('footer.terms')}</h1>
       {page?.effectiveDate && (
-        <p className="text-text-faint text-sm mb-8">Effective date: {page.effectiveDate}</p>
+        <p className="text-text-faint text-sm mb-8">{t('common.effectiveDate')} {page.effectiveDate}</p>
       )}
       {page ? (
         <div
@@ -27,7 +29,7 @@ export default async function TermsPage() {
           dangerouslySetInnerHTML={{ __html: page.body }}
         />
       ) : (
-        <p className="text-text-muted">This page is being updated. Please check back soon.</p>
+        <p className="text-text-muted">{t('common.pageUpdating')}</p>
       )}
     </div>
   );

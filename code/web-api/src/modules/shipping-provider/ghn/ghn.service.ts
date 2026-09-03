@@ -53,6 +53,11 @@ export interface ShippingOption {
   name: string;
   description: string;
   feeVnd: number;
+  /**
+   * Cước GHN của chính dịch vụ này. Storefront dùng để hiện giá gạch ngang bên
+   * cạnh chữ "Miễn phí" — cho khách thấy cửa hàng đang gánh bao nhiêu.
+   */
+  carrierFeeVnd: number;
   freeShipping: boolean;
   leadtimeAt: number | null;
   leadtimeDays: number | null;
@@ -284,6 +289,24 @@ export default class GhnService {
     }
   }
 
+  /**
+   * Loại dịch vụ (service_type_id) của một service_id trên một tuyến.
+   *
+   * Đọc từ bảng đã cache bởi `resolveServiceId` / `quoteOptions` — không gọi ra
+   * ngoài, vì nó nằm trên đường đi của checkout. Trả null khi chưa có dữ liệu;
+   * bên gọi tự quyết định dùng gì thay thế.
+   */
+  private async serviceTypeOf(
+    fromDistrictId: number,
+    toDistrictId: number,
+    serviceId: number,
+  ): Promise<number | null> {
+    const row = await GhnServiceModel.findOne({
+      where: { fromDistrictId, toDistrictId, serviceId },
+    });
+    return row?.serviceTypeId ?? null;
+  }
+
   /* ── Báo phí ────────────────────────────────────────────── */
 
   /**
@@ -299,9 +322,14 @@ export default class GhnService {
     subtotalVnd: number;
     /** Giá trị khai giá để tính bảo hiểm; bỏ qua nếu không muốn mua bảo hiểm. */
     insuranceValueVnd?: number;
+    /**
+     * Số tiền thu hộ, nếu đơn thanh toán khi nhận hàng. GHN tính `cod_fee`
+     * riêng, nên bỏ trống ở đây là báo giá THIẾU so với cước thật lúc tạo vận đơn.
+     */
+    codValueVnd?: number;
     /** M-22: dịch vụ khách đã chọn. Có thì tính đúng dịch vụ đó thay vì tự đoán. */
     serviceId?: number | null;
-  }): Promise<ShippingQuote & { serviceId: number | null }> {
+  }): Promise<ShippingQuote & { serviceId: number | null; serviceTypeId: number | null }> {
     const parcel = buildParcel(input.items);
 
     // Kiểm tra CẢ HAI cấp: quận mở nhưng phường bị khoá là trường hợp có thật.
@@ -327,10 +355,10 @@ export default class GhnService {
       parcelExceedsLimit: parcel.exceedsLimit,
     });
 
-    const empty: ShippingQuote & { serviceId: number | null } = {
+    const empty: ShippingQuote & { serviceId: number | null; serviceTypeId: number | null } = {
       available: false, reason: blocked, feeVnd: 0, carrierFeeVnd: 0, freeShipping: false,
       weightGram: parcel.weightGram, usedDefaultWeight: parcel.usedDefaults, carrier: this.provider.name,
-      serviceId: null,
+      serviceId: null, serviceTypeId: null,
     };
     if (blocked) return empty;
 
@@ -349,6 +377,13 @@ export default class GhnService {
       // M-22: nếu khách đã chọn dịch vụ, tính đúng dịch vụ đó; nếu không, tự chọn.
       const serviceId = input.serviceId
         ?? await this.resolveServiceId(pickup.districtId, input.districtId!);
+      // Loại dịch vụ ĐI KÈM serviceId vừa chốt. Trước đây đơn hàng lưu
+      // config.ghn.serviceTypeId (mặc định toàn cục), nên khách chọn "Giao tiết
+      // kiệm" vẫn được ghi là "Chuẩn" — sai dữ liệu, và sai cả vận đơn ở nhánh
+      // dự phòng khi không có serviceId.
+      const serviceTypeId = serviceId
+        ? await this.serviceTypeOf(pickup.districtId, input.districtId!, serviceId)
+        : null;
       const fee = await this.provider.calculateFee({
         from_district_id: pickup.districtId,
         ...(pickup.wardCode ? { from_ward_code: pickup.wardCode } : {}),
@@ -359,7 +394,12 @@ export default class GhnService {
         length: parcel.lengthCm,
         width: parcel.widthCm,
         height: parcel.heightCm,
+        // BẤT BIẾN: báo giá và tạo vận đơn phải khai CÙNG bộ tham số tính tiền.
+        // Thiếu insurance_value / cod_value ở đây là nguyên nhân cước thật luôn
+        // cao hơn cước đã báo — phần chênh (insurance_fee + cod_fee) cửa hàng
+        // gánh mà không biết. Xem buildCreateOrderPayload để đối chiếu.
         ...(input.insuranceValueVnd ? { insurance_value: Math.round(input.insuranceValueVnd) } : {}),
+        ...(input.codValueVnd ? { cod_value: Math.round(input.codValueVnd) } : {}),
       });
 
       const policy = applyFeePolicy({
@@ -367,6 +407,7 @@ export default class GhnService {
         subtotalVnd: input.subtotalVnd,
         freeOverVnd: config.ghn.freeOverVnd || null,
         subsidyVnd: config.ghn.subsidyVnd || null,
+        freeAlways: config.ghn.freeAll,
       });
 
       return {
@@ -379,6 +420,7 @@ export default class GhnService {
         usedDefaultWeight: parcel.usedDefaults,
         carrier: this.provider.name,
         serviceId: serviceId ?? null,
+        serviceTypeId,
       };
     } catch (err) {
       const message = (err as Error).message;
@@ -412,6 +454,8 @@ export default class GhnService {
     items: ParcelItemInput[];
     subtotalVnd: number;
     insuranceValueVnd?: number;
+    /** Xem ghi chú ở `quote()`: bỏ trống là báo giá thiếu `cod_fee`. */
+    codValueVnd?: number;
   }): Promise<ShippingOptionsResult> {
     const parcel = buildParcel(input.items);
 
@@ -455,7 +499,9 @@ export default class GhnService {
         length: parcel.lengthCm,
         width: parcel.widthCm,
         height: parcel.heightCm,
+        // Cùng bộ tham số tính tiền như `quote()` và buildCreateOrderPayload.
         ...(input.insuranceValueVnd ? { insurance_value: Math.round(input.insuranceValueVnd) } : {}),
+        ...(input.codValueVnd ? { cod_value: Math.round(input.codValueVnd) } : {}),
       };
 
       const settled = await Promise.allSettled(services.map(async (svc) => {
@@ -474,6 +520,7 @@ export default class GhnService {
           subtotalVnd: input.subtotalVnd,
           freeOverVnd: config.ghn.freeOverVnd || null,
           subsidyVnd: config.ghn.subsidyVnd || null,
+          freeAlways: config.ghn.freeAll,
         });
         const meta = serviceMeta(svc.service_type_id, svc.short_name);
         return {
@@ -482,6 +529,7 @@ export default class GhnService {
           name: meta.name,
           description: meta.description,
           feeVnd: policy.customerFeeVnd,
+          carrierFeeVnd: policy.carrierFeeVnd,
           freeShipping: policy.freeShipping,
           leadtimeAt: leadtime ? leadtime.leadtime : null,
           leadtimeDays: leadtime ? leadtimeDays(leadtime.leadtime, leadtime.order_date) : null,

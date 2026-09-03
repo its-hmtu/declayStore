@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": [
+    "src/modules/order/**/*",
+    "src/modules/order-shipment/**/*",
+    "src/modules/shipping-provider/**/*",
+    "src/types/**/*"
+  ]
+}

@@ -6,7 +6,7 @@ import { getServerLocale } from '@/lib/i18n/server';
 
 export const metadata: Metadata = {
   title: { default: 'Declay Store', template: '%s | Declay' },
-  description: 'Handcrafted figures made with love.',
+  description: 'Tượng thủ công được làm bằng cả tấm lòng.',
 };
 
 // Auth layout — intentionally has no storefront Header/Footer/ChatWidget.
@@ -17,7 +17,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
     <LocaleProvider initialLocale={locale}>
     <div className="min-h-full flex flex-col">
       <header className="p-5 sm:p-6">
-        <Link href="/" aria-label="Declay Store — home" className="inline-flex">
+        <Link href="/" aria-label="Declay Store — trang chủ" className="inline-flex">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/DeCLAYStudioLogo.avif" alt="Declay Studio" className="h-9 w-auto" />
         </Link>

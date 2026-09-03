@@ -8,7 +8,6 @@ import {
   orderIdParamSchema,
   createShipmentSchema,
   updateShipmentSchema,
-  simulateTrackingSchema,
 } from './order-shipment.validate';
 
 // Customer: GET /api/orders/:orderId/shipment (own order only)
@@ -32,10 +31,12 @@ export function createAdminShipmentRouter(): Router {
   router.get('/', validate(orderIdParamSchema, 'params'), controller.adminGet);
   router.post('/', validate(orderIdParamSchema, 'params'), validate(createShipmentSchema), controller.adminCreate);
   router.post('/provider', validate(orderIdParamSchema, 'params'), controller.adminCreateViaProvider);
-  // M-13d: vận chuyển nội địa qua GHN.
+  // M-13d: vận chuyển nội địa qua GHN — hai thao tác admin dùng hằng ngày.
   router.post('/ghn', validate(orderIdParamSchema, 'params'), controller.adminCreateGhn);
+  router.post('/ghn/cancel', validate(orderIdParamSchema, 'params'), controller.adminCancelGhn);
+  // Đồng bộ thủ công: giữ endpoint (chỉ đọc, hữu ích khi webhook miss) nhưng đã
+  // gỡ khỏi giao diện admin — job nền M-27 làm việc này tự động.
   router.post('/ghn/sync', validate(orderIdParamSchema, 'params'), controller.adminSyncGhn);
-  router.post('/simulate', validate(orderIdParamSchema, 'params'), validate(simulateTrackingSchema), controller.adminSimulate);
   router.put('/', validate(orderIdParamSchema, 'params'), validate(updateShipmentSchema), controller.adminUpdate);
   router.delete('/', validate(orderIdParamSchema, 'params'), controller.adminRemove);
 

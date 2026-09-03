@@ -1,19 +1,23 @@
 import { CreditCard, Package, Truck, PackageCheck, XCircle, Check } from 'lucide-react';
 import type { OrderStatus } from '@/lib/types';
+import { useT } from '@/lib/i18n/LocaleProvider';
+import type { TranslationKey } from '@/lib/i18n/dictionaries';
 
-const STAGES = [
-  { key: 'paid',       label: 'Paid',       icon: CreditCard },
-  { key: 'processing', label: 'Processing', icon: Package },
-  { key: 'shipped',    label: 'Shipped',    icon: Truck },
-  { key: 'delivered',  label: 'Delivered',  icon: PackageCheck },
-] as const;
+const STAGES: { key: string; labelKey: TranslationKey; icon: typeof CreditCard }[] = [
+  { key: 'paid',       labelKey: 'orderTimeline.paid',       icon: CreditCard },
+  { key: 'processing', labelKey: 'orderTimeline.processing', icon: Package },
+  { key: 'shipped',    labelKey: 'orderTimeline.shipped',    icon: Truck },
+  { key: 'delivered',  labelKey: 'orderTimeline.delivered',  icon: PackageCheck },
+];
 
 export default function OrderProgress({ status }: { status: OrderStatus }) {
+  const { t } = useT();
+
   if (status === 'cancelled') {
     return (
       <div className="flex items-center gap-3 p-4 rounded-xl bg-error/10 border border-error/20 text-error">
         <XCircle size={20} />
-        <p className="font-medium">This order was cancelled.</p>
+        <p className="font-medium">{t('orderTimeline.cancelled')}</p>
       </div>
     );
   }
@@ -23,7 +27,7 @@ export default function OrderProgress({ status }: { status: OrderStatus }) {
   return (
     <div>
       {status === 'pending_payment' && (
-        <p className="mb-4 text-sm text-warning font-medium">Awaiting payment confirmation…</p>
+        <p className="mb-4 text-sm text-warning font-medium">{t('orderTimeline.awaitingPayment')}</p>
       )}
       <div className="flex items-start">
         {STAGES.map((stage, i) => {
@@ -49,7 +53,7 @@ export default function OrderProgress({ status }: { status: OrderStatus }) {
                 {done && !current ? <Check size={18} /> : <Icon size={18} />}
               </div>
               <span className={`mt-2 text-xs font-medium text-center ${done ? 'text-text' : 'text-text-faint'}`}>
-                {stage.label}
+                {t(stage.labelKey)}
               </span>
             </div>
           );
