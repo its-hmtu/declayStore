@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useT } from '@/lib/i18n/LocaleProvider';
+import type { TranslationKey } from '@/lib/i18n/dictionaries';
 import LanguageSwitcher from '@/components/storefront/LanguageSwitcher';
 
 /* Brand glyphs — lucide dropped social brand icons, so inline them. */
@@ -34,40 +35,42 @@ function XIcon() {
   );
 }
 
-const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
+/* M-11b: labels are translation keys, resolved at render time so the footer
+   follows the locale switcher instead of freezing at build-time English. */
+const COLUMNS: { titleKey: TranslationKey; links: { labelKey: TranslationKey; href: string }[] }[] = [
   {
-    title: 'Shop',
+    titleKey: 'footer.shop',
     links: [
-      { label: 'All Products',     href: '/products' },
-      { label: 'New Arrivals',     href: '/products?sort=newest' },
-      { label: 'Best Sellers',     href: '/products?sort=best-sellers' },
-      { label: 'Trending',         href: '/products?sort=trending' },
+      { labelKey: 'footer.allProducts', href: '/products' },
+      { labelKey: 'footer.newArrivals', href: '/products?sort=newest' },
+      { labelKey: 'footer.bestSellers', href: '/products?sort=best-sellers' },
+      { labelKey: 'footer.trending',    href: '/products?sort=trending' },
     ],
   },
   {
-    title: 'Help',
+    titleKey: 'footer.help',
     links: [
-      { label: 'Contact Us',          href: 'mailto:hello@declaystore.com' },
-      { label: 'Shipping & Returns',  href: '/policies' },
-      { label: 'Track Your Order',    href: '/orders' },
-      { label: 'FAQ',                 href: '#' },
+      { labelKey: 'footer.contactUs',        href: 'mailto:hello@declaystore.com' },
+      { labelKey: 'footer.shippingReturns',  href: '/policies' },
+      { labelKey: 'footer.trackOrder',       href: '/orders' },
+      { labelKey: 'footer.faq',              href: '#' },
     ],
   },
   {
-    title: 'Company',
+    titleKey: 'footer.company',
     links: [
-      { label: 'Our Story', href: '#' },
-      { label: 'Journal',   href: '/blog' },
-      { label: 'Careers',   href: '/careers' },
+      { labelKey: 'footer.ourStory', href: '#' },
+      { labelKey: 'footer.journal',  href: '/blog' },
+      { labelKey: 'footer.careers',  href: '/careers' },
     ],
   },
   {
-    title: 'Account',
+    titleKey: 'footer.account',
     links: [
-      { label: 'Sign In',   href: '/login' },
-      { label: 'My Orders', href: '/orders' },
-      { label: 'Wishlist',  href: '/wishlist' },
-      { label: 'Profile',   href: '/account' },
+      { labelKey: 'footer.signIn',   href: '/login' },
+      { labelKey: 'footer.myOrders', href: '/orders' },
+      { labelKey: 'footer.wishlist', href: '/wishlist' },
+      { labelKey: 'footer.profile',  href: '/account' },
     ],
   },
 ];
@@ -91,12 +94,12 @@ export default function Footer() {
           <div className="grid grid-cols-2 md:grid-cols-6 gap-x-6 gap-y-10">
           {/* Brand */}
           <div className="col-span-2">
-            <Link href="/" className="inline-flex items-center" aria-label="Declay Store — home">
+            <Link href="/" className="inline-flex items-center" aria-label={t('footer.homeAria')}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/DeCLAYStudioLogo.avif" alt="Declay Studio" className="h-10 w-auto" />
             </Link>
             <p className="mt-4 text-sm text-text-muted max-w-xs leading-relaxed">
-              Handcrafted figures, sculpted by hand and painted with care — made to be loved.
+              {t('footer.tagline')}
             </p>
             <div className="mt-5 flex items-center gap-3">
               {SOCIAL.map(({ label, href, icon: Icon }) => (
@@ -114,13 +117,13 @@ export default function Footer() {
 
           {/* Link columns */}
           {COLUMNS.map((col) => (
-            <div key={col.title}>
-              <p className="font-sans text-sm font-semibold text-text mb-4">{col.title}</p>
+            <div key={col.titleKey}>
+              <p className="font-sans text-sm font-semibold text-text mb-4">{t(col.titleKey)}</p>
               <ul className="space-y-2.5">
                 {col.links.map((l) => (
-                  <li key={l.label}>
+                  <li key={l.labelKey}>
                     <Link href={l.href} className="text-sm text-text-muted hover:text-text transition-colors">
-                      {l.label}
+                      {t(l.labelKey)}
                     </Link>
                   </li>
                 ))}
@@ -138,10 +141,10 @@ export default function Footer() {
             &copy; {new Date().getFullYear()} Declay Studio. {t('footer.rights')}
           </p>
           <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 font-sans text-xs text-text-muted">
-            <span className="text-text-faint">Vietnam</span>
+            <span className="text-text-faint">{t('footer.country')}</span>
             <Link href="/terms" className="hover:text-text transition-colors">{t('footer.terms')}</Link>
             <Link href="/policies" className="hover:text-text transition-colors">{t('footer.privacy')}</Link>
-            <Link href="#" className="hover:text-text transition-colors">Cookie Settings</Link>
+            <Link href="#" className="hover:text-text transition-colors">{t('footer.cookies')}</Link>
           </nav>
         </div>
       </div>

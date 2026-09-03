@@ -25,9 +25,5 @@ export const updateShipmentSchema = z
   })
   .refine((data) => Object.keys(data).length > 0, { message: 'At least one field must be provided' });
 
-export const simulateTrackingSchema = z.object({
-  status: z.string().min(1, 'Status is required').max(60),
-});
-
 export type CreateShipmentRequest = z.infer<typeof createShipmentSchema>;
 export type UpdateShipmentRequest = z.infer<typeof updateShipmentSchema>;

@@ -17,9 +17,9 @@ import { useCart } from '@/lib/cart/CartProvider';
 // Shop mega-menu's "By Collection" column, because a collection is a way of
 // browsing the shop — not a separate destination competing with it.
 const NAV = [
-  { href: '/products', label: 'Shop', i18n: 'nav.shop' as const },
-  { href: '/blog',     label: 'Journal', feature: 'blog' as const },
-  { href: '/careers',  label: 'Careers', feature: 'careers' as const },
+  { href: '/products', i18n: 'nav.shop' as const },
+  { href: '/blog',     i18n: 'nav.journal' as const, feature: 'blog' as const },
+  { href: '/careers',  i18n: 'nav.careers' as const, feature: 'careers' as const },
 ];
 
 export default function Header({ categories = [], collections = [] }: { categories?: Category[]; collections?: Collection[] }) {
@@ -47,20 +47,20 @@ export default function Header({ categories = [], collections = [] }: { categori
   // with a future backend ordering; today they resolve to the full catalogue.
   const limited = categories.find((c) => /limited/i.test(c.name));
   const featuredLinks = [
-    { label: 'New Arrivals',     href: '/products?sort=newest' },
-    { label: 'Best Sellers',     href: '/products?sort=best-sellers' },
-    ...(limited ? [{ label: 'Limited Editions', href: `/products?categoryId=${limited.id}` }] : []),
-    { label: 'Shop All',         href: '/products' },
+    { label: t('chat.chip.newArrivals'), href: '/products?sort=newest' },
+    { label: t('sort.bestSellers'),      href: '/products?sort=best-sellers' },
+    ...(limited ? [{ label: t('nav.limitedEditions'), href: `/products?categoryId=${limited.id}` }] : []),
+    { label: t('nav.shopAll'),           href: '/products' },
   ];
   const bestSellerLinks = [
-    { label: 'Top Rated',   href: '/products?sort=best-sellers' },
-    { label: 'Most Gifted', href: '/products?sort=best-sellers' },
-    { label: 'Staff Picks', href: '/products?sort=best-sellers' },
+    { label: t('sort.topRated'),    href: '/products?sort=best-sellers' },
+    { label: t('nav.mostGifted'),   href: '/products?sort=best-sellers' },
+    { label: t('nav.staffPicks'),   href: '/products?sort=best-sellers' },
   ];
   const trendingLinks = [
-    { label: 'This Week',       href: '/products?sort=trending' },
-    { label: 'Fan Favorites',   href: '/products?sort=trending' },
-    { label: 'New This Season', href: '/products?sort=newest' },
+    { label: t('nav.thisWeek'),        href: '/products?sort=trending' },
+    { label: t('nav.fanFavorites'),    href: '/products?sort=trending' },
+    { label: t('nav.newThisSeason'),   href: '/products?sort=newest' },
   ];
 
   const collectionLinks = isEnabled('collections') ? collections.map((c) => ({ label: c.name, href: `/products?collectionId=${c.id}` })) : [];
@@ -75,11 +75,11 @@ export default function Header({ categories = [], collections = [] }: { categori
       onMouseLeave={closeShop}
     >
       {/* Promo strip — Nike-style thin announcement bar, real shipping/return facts */}
-      <div className="bg-surface-alt border-b border-border">
+      {/* <div className="bg-surface-alt border-b border-border">
         <p className="max-w-7xl mx-auto px-4 sm:px-6 py-2 text-center font-sans text-xs text-text-muted">
           {t('promo.announcement')}
         </p>
-      </div>
+      </div> */}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
         {/* Logo */}
@@ -91,7 +91,7 @@ export default function Header({ categories = [], collections = [] }: { categori
         {/* Desktop nav (plain sans, Nike-style) */}
         <nav className="hidden md:flex items-center gap-7 flex-1 justify-start">
           {visibleNav.map((n) => {
-            const { href, label } = n;
+            const { href } = n;
             const active = pathname.startsWith(href);
             const isShop = href === '/products' && categories.length > 0;
             return (
@@ -103,7 +103,7 @@ export default function Header({ categories = [], collections = [] }: { categori
                   active || (isShop && shopOpen) ? 'text-text' : 'text-text-muted hover:text-text'
                 }`}
               >
-                {'i18n' in n && n.i18n ? t(n.i18n) : label}
+                {t(n.i18n)}
                 {isShop && (
                   <ChevronDown size={13} className={`transition-transform ${shopOpen ? 'rotate-180' : ''}`} />
                 )}
@@ -125,12 +125,12 @@ export default function Header({ categories = [], collections = [] }: { categori
               <Link
                 href="/account/favorites"
                 className="p-2 text-text-muted hover:text-text transition-colors"
-                aria-label="Favorites"
+                aria-label={t('accountNav.wishlist')}
               >
                 <Heart size={19} />
               </Link>
             </TooltipTrigger>
-            <TooltipContent side="top">Wishlist</TooltipContent>
+            <TooltipContent side="top">{t('wishlist.buttonLabel')}</TooltipContent>
           </Tooltip>
           )}
           <Tooltip>
@@ -138,7 +138,7 @@ export default function Header({ categories = [], collections = [] }: { categori
               <Link
                 href="/cart"
                 className="relative p-2 text-text-muted hover:text-text transition-colors"
-                aria-label="Cart"
+                aria-label={t('nav.cart')}
               >
                 <ShoppingCart size={19} />
                 {cartCount > 0 && (
@@ -148,13 +148,13 @@ export default function Header({ categories = [], collections = [] }: { categori
                 )}
               </Link>
             </TooltipTrigger>
-            <TooltipContent side="top">Cart</TooltipContent>
+            <TooltipContent side="top">{t('nav.cart')}</TooltipContent>
           </Tooltip>
 
 
           {isLoggedIn ? (
             <div className="relative group">
-              <button className="p-2 text-text-muted hover:text-text transition-colors" aria-label="Account menu">
+              <button className="p-2 text-text-muted hover:text-text transition-colors" aria-label={t('nav.accountMenu')}>
                 <User size={19} />
               </button>
               {/* pt-2 keeps the hover bridge so the menu doesn't close in the gap */}
@@ -184,7 +184,7 @@ export default function Header({ categories = [], collections = [] }: { categori
           <button
             className="md:hidden p-2 text-text-muted hover:text-text"
             onClick={() => setOpen((v) => !v)}
-            aria-label="Menu"
+            aria-label={t('nav.menu')}
           >
             {open ? <X size={20} /> : <Menu size={20} />}
           </button>
@@ -199,13 +199,13 @@ export default function Header({ categories = [], collections = [] }: { categori
         onMouseEnter={() => setShopOpen(true)}
       >
         <div className="max-w-7xl mx-auto px-6 py-10 grid grid-cols-5 gap-4">
-          <MegaColumn title="Featured" links={featuredLinks} onNavigate={closeShop} accent />
-          <MegaColumn title="Best Sellers" links={bestSellerLinks} onNavigate={closeShop} />
-          <MegaColumn title="Trending" links={trendingLinks} onNavigate={closeShop} />
+          <MegaColumn title={t('nav.megaFeatured')} links={featuredLinks} onNavigate={closeShop} accent />
+          <MegaColumn title={t('sort.bestSellers')} links={bestSellerLinks} onNavigate={closeShop} />
+          <MegaColumn title={t('sort.trending')} links={trendingLinks} onNavigate={closeShop} />
 
           {/* By Category — the real catalogue */}
           <div className="col-span-1">
-            <p className="font-sans text-sm font-semibold text-text mb-4">By Category</p>
+            <p className="font-sans text-sm font-semibold text-text mb-4">{t('nav.byCategory')}</p>
             <ul className="space-y-2.5">
               {categories.map((cat) => (
                 <li key={cat.id}>
@@ -224,7 +224,7 @@ export default function Header({ categories = [], collections = [] }: { categori
           {/* By Collection */}
           {collectionLinks.length > 0 && (
             <div className="col-span-1">
-              <p className="font-sans text-sm font-semibold text-text mb-4">By Collection</p>
+              <p className="font-sans text-sm font-semibold text-text mb-4">{t('nav.byCollection')}</p>
               <ul className="space-y-2.5">
                 {collectionLinks.map((l) => (
                   <li key={l.href}>
@@ -262,7 +262,7 @@ export default function Header({ categories = [], collections = [] }: { categori
         <div className="md:hidden border-t border-border bg-surface px-4 py-4 flex flex-col gap-4">
           <SearchBox variant="mobile" onNavigate={() => setOpen(false)} />
           {visibleNav.map((n) => {
-            const { href, label } = n;
+            const { href } = n;
             return (
             <div key={href}>
               <Link
@@ -270,7 +270,7 @@ export default function Header({ categories = [], collections = [] }: { categori
                 onClick={() => setOpen(false)}
                 className="font-sans font-medium text-text-muted hover:text-text py-1 block"
               >
-                {'i18n' in n && n.i18n ? t(n.i18n) : label}
+                {t(n.i18n)}
               </Link>
               {href === '/products' && categories.length > 0 && (
                 <div className="mt-2 ml-3 flex flex-col gap-1.5 border-l border-border pl-3">

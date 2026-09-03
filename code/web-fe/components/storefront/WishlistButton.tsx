@@ -6,9 +6,11 @@ import { Heart } from 'lucide-react';
 import { toast } from 'sonner';
 import { wishlistApi } from '@/lib/api';
 import { auth } from '@/lib/auth';
+import { useT } from '@/lib/i18n/LocaleProvider';
 
 /** Toggles the given variant in the customer's wishlist. */
 export default function WishlistButton({ variantId, className = '' }: { variantId: number; className?: string }) {
+  const { t } = useT();
   const router = useRouter();
   const [itemId, setItemId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,15 +37,15 @@ export default function WishlistButton({ variantId, className = '' }: { variantI
         const res = await wishlistApi.remove(token, itemId);
         setItemId(null);
         void res;
-        toast.success('Removed from wishlist.');
+        toast.success(t('wishlist.removed'));
       } else {
         const res = await wishlistApi.add(token, variantId);
         const found = res.data.items.find((i) => i.variantId === variantId);
         setItemId(found?.id ?? null);
-        toast.success('Saved to wishlist.');
+        toast.success(t('wishlist.saved'));
       }
     } catch {
-      toast.error('Something went wrong.');
+      toast.error(t('common.genericError'));
     } finally {
       setBusy(false);
     }
@@ -55,7 +57,7 @@ export default function WishlistButton({ variantId, className = '' }: { variantI
       onClick={toggle}
       disabled={busy}
       aria-pressed={saved}
-      aria-label={saved ? 'Remove from wishlist' : 'Add to wishlist'}
+      aria-label={saved ? t('wishlist.removeAria') : t('wishlist.addAria')}
       className={`inline-flex items-center justify-center gap-2 rounded-full border px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50 ${
         saved
           ? 'border-accent bg-accent/10 text-accent'
@@ -63,7 +65,7 @@ export default function WishlistButton({ variantId, className = '' }: { variantI
       } ${className}`}
     >
       <Heart size={16} className={saved ? 'fill-accent' : ''} />
-      {saved ? 'Saved' : 'Wishlist'}
+      {saved ? t('wishlist.savedLabel') : t('wishlist.buttonLabel')}
     </button>
   );
 }

@@ -28,7 +28,7 @@ export default function AccountClient() {
     if (!token) { router.push('/login?next=/account'); return; }
     userApi.getInfo(token)
       .then((res) => setUser(res.data))
-      .catch(() => toast.error('Failed to load profile.'))
+      .catch(() => toast.error(t('account.loadFailed')))
       .finally(() => setLoading(false));
   }, [router]);
 
@@ -97,17 +97,17 @@ export default function AccountClient() {
               <div className="font-medium text-text">{user.fullName ?? user.email}</div>
               <div className="text-sm text-text-muted">{user.email}</div>
               <div className="mt-4 flex items-center justify-center gap-2">
-                <Link href="#profile" className="text-sm text-text-muted hover:text-text">Profile</Link>
+                <Link href="#profile" className="text-sm text-text-muted hover:text-text">{t('account.profile')}</Link>
                 <span className="text-text-muted">·</span>
-                <Link href="#addresses" className="text-sm text-text-muted hover:text-text">Addresses</Link>
+                <Link href="#addresses" className="text-sm text-text-muted hover:text-text">{t('account.addresses')}</Link>
               </div>
             </div>
 
             <nav className="rounded-2xl border border-border bg-surface p-4">
               <ul className="space-y-1">
-                <li><a href="#profile" className="block px-3 py-2 rounded hover:bg-surface-alt">Account details</a></li>
-                {user.authProvider === 'local' && <li><a href="#password" className="block px-3 py-2 rounded hover:bg-surface-alt">Change password</a></li>}
-                <li><a href="#addresses" className="block px-3 py-2 rounded hover:bg-surface-alt">Addresses</a></li>
+                <li><a href="#profile" className="block px-3 py-2 rounded hover:bg-surface-alt">{t('account.detailsTitle')}</a></li>
+                {user.authProvider === 'local' && <li><a href="#password" className="block px-3 py-2 rounded hover:bg-surface-alt">{t('account.updatePassword')}</a></li>}
+                <li><a href="#addresses" className="block px-3 py-2 rounded hover:bg-surface-alt">{t('account.addresses')}</a></li>
                 <li><a href="#orders" className="block px-3 py-2 rounded hover:bg-surface-alt">{t('account.orders')}</a></li>
               </ul>
             </nav>
@@ -162,9 +162,9 @@ function ProfileSection({ user, onUpdated }: { user: User; onUpdated: (u: User) 
         dateOfBirth: form.dateOfBirth || null,
       });
       onUpdated(res.data);
-      toast.success('Profile updated.');
+      toast.success(t('account.updated'));
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Update failed.');
+      toast.error(err instanceof Error ? err.message : t('account.updateFailed'));
     } finally {
       setSaving(false);
     }
@@ -173,22 +173,22 @@ function ProfileSection({ user, onUpdated }: { user: User; onUpdated: (u: User) 
   return (
     <section className="rounded-2xl border border-border bg-surface p-6">
       <h2 className="font-serif text-xl font-semibold text-text flex items-center gap-2 mb-5">
-        <UserIcon size={18} /> Account details
+        <UserIcon size={18} /> {t('account.detailsTitle')}
       </h2>
       <form onSubmit={save} className="space-y-4">
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <Label>{t('account.email')}</Label>
             <Input value={user.email} disabled className="opacity-60" />
-            <p className="mt-1 text-xs text-text-faint">{user.isEmailVerified ? '✓ Verified' : 'Not verified'}</p>
+            <p className="mt-1 text-xs text-text-faint">{user.isEmailVerified ? t('account.verified') : t('account.notVerified')}</p>
           </div>
           <div>
             <Label>{t('account.fullName')}</Label>
-            <Input value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} placeholder="Alice Nguyen" />
+            <Input value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} placeholder={t('placeholder.fullName')} />
           </div>
           <div>
             <Label>{t('account.username')}</Label>
-            <Input value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} placeholder="alice" />
+            <Input value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} placeholder={t('placeholder.username')} />
           </div>
           <div>
             <Label>{t('account.phone')}</Label>
@@ -215,14 +215,14 @@ function PasswordSection() {
     e.preventDefault();
     const token = auth.getToken();
     if (!token) return;
-    if (form.newPassword !== form.confirmPassword) { toast.error('Passwords do not match.'); return; }
+    if (form.newPassword !== form.confirmPassword) { toast.error(t('auth.passwordsMismatch')); return; }
     setSaving(true);
     try {
       await userApi.changePassword(token, form);
-      toast.success('Password changed.');
+      toast.success(t('account.passwordChanged'));
       setForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Could not change password.');
+      toast.error(err instanceof Error ? err.message : t('account.passwordChangeFailed'));
     } finally {
       setSaving(false);
     }
@@ -268,22 +268,22 @@ function AddressSection() {
     try {
       const res = await addressApi.list(token);
       setAddresses(res.data);
-    } catch { toast.error('Failed to load addresses.'); }
+    } catch { toast.error(t('address.loadFailed')); }
     setLoading(false);
   }
 
   useEffect(() => { load(); }, []);
 
   async function remove(id: number) {
-    if (!confirm('Delete this address?')) return;
+    if (!confirm(t('address.confirmDelete'))) return;
     const token = auth.getToken();
     if (!token) return;
     try {
       await addressApi.remove(token, id);
-      toast.success('Address deleted.');
+      toast.success(t('address.deleted'));
       load();
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Delete failed.');
+      toast.error(err instanceof Error ? err.message : t('address.deleteFailed'));
     }
   }
 
@@ -292,10 +292,10 @@ function AddressSection() {
     if (!token || addr.isDefault) return;
     try {
       await addressApi.update(token, addr.id, { isDefault: true });
-      toast.success('Default address updated.');
+      toast.success(t('address.defaultUpdated'));
       load();
     } catch {
-      toast.error('Could not set default.');
+      toast.error(t('address.setDefaultFailed'));
     }
   }
 
@@ -388,10 +388,10 @@ function AddressForm({ address, onSaved, onCancel }: { address?: Address; onSave
     try {
       if (isEdit) await addressApi.update(token, address.id, body);
       else        await addressApi.create(token, body);
-      toast.success(isEdit ? 'Address updated.' : 'Address added.');
+      toast.success(isEdit ? t('address.updated') : t('address.added'));
       onSaved();
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Save failed.');
+      toast.error(err instanceof Error ? err.message : t('address.saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -403,19 +403,19 @@ function AddressForm({ address, onSaved, onCancel }: { address?: Address; onSave
 
   return (
     <form onSubmit={save} className="mb-4 p-5 rounded-xl border border-brand-lighter bg-brand-faint space-y-4">
-      <h3 className="font-medium text-text">{isEdit ? 'Edit address' : 'New address'}</h3>
+      <h3 className="font-medium text-text">{isEdit ? t('address.editTitle') : t('address.newTitle')}</h3>
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
-          <Label>Receiver name *</Label>
-          <Input required value={form.receiverName} onChange={(e) => set('receiverName', e.target.value)} placeholder="Alice Nguyen" />
+          <Label>{t('address.receiver')} *</Label>
+          <Input required value={form.receiverName} onChange={(e) => set('receiverName', e.target.value)} placeholder={t('placeholder.fullName')} />
         </div>
         <div>
-          <Label>Phone *</Label>
+          <Label>{t('address.phone')} *</Label>
           <Input required value={form.receiverPhone} onChange={(e) => set('receiverPhone', e.target.value)} placeholder="0901234567" />
         </div>
         <div className="sm:col-span-2">
-          <Label>Address line *</Label>
-          <Input required value={form.addressLine} onChange={(e) => set('addressLine', e.target.value)} placeholder="12 Nguyen Hue" />
+          <Label>{t('address.line')} *</Label>
+          <Input required value={form.addressLine} onChange={(e) => set('addressLine', e.target.value)} placeholder={t('placeholder.addressLine')} />
         </div>
         <div className="sm:col-span-2">
           <Label>{t('address.line2')}</Label>
@@ -462,7 +462,7 @@ function AddressForm({ address, onSaved, onCancel }: { address?: Address; onSave
         <span className="text-sm text-text">{t('address.setDefault')}</span>
       </label>
       <div className="flex gap-2">
-        <Button type="submit" size="sm" loading={saving}>{isEdit ? 'Save' : 'Add address'}</Button>
+        <Button type="submit" size="sm" loading={saving}>{isEdit ? t('address.saveCta') : t('address.add')}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>{t('common.cancel')}</Button>
       </div>
     </form>

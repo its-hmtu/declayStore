@@ -6,8 +6,10 @@ import type { UseEmblaCarouselType } from 'embla-carousel-react';
 import type { Banner } from '@/lib/types';
 import { bannersApi } from '@/lib/api';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
+import { useT } from '@/lib/i18n/LocaleProvider';
 
 export default function BannerCarousel() {
+  const { t } = useT();
   const [banners, setBanners] = useState<Banner[]>([]);
   const [idx, setIdx] = useState(0);
   const [api, setApi] = useState<UseEmblaCarouselType[1] | null>(null);
@@ -74,7 +76,7 @@ export default function BannerCarousel() {
                 e.preventDefault();
                 api?.scrollTo(i);
               }}
-              aria-label={`Banner ${i + 1}`}
+              aria-label={t('banner.slide', { n: i + 1 })}
               className={`h-2 rounded-full transition-all duration-500 ${i === idx ? 'w-8 bg-white' : 'w-2 bg-white/50 hover:bg-white/75'}`}
             />
           ))}
@@ -85,6 +87,7 @@ export default function BannerCarousel() {
 }
 
 function BannerSlide({ banner }: { banner: Banner }) {
+  const { t } = useT();
   return (
     <div className="relative w-full h-[60vh] min-h-[360px] md:h-[85vh] overflow-hidden bg-surface-alt">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -99,7 +102,7 @@ function BannerSlide({ banner }: { banner: Banner }) {
             )}
             {banner.subtitle && <p className="mt-4 text-white/90 text-base sm:text-xl max-w-xl">{banner.subtitle}</p>}
             {banner.linkUrl && (
-              <span className="btn-pill-light mt-6">Shop</span>
+              <span className="btn-pill-light mt-6">{t('banner.shop')}</span>
             )}
           </div>
         </div>

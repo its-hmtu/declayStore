@@ -27,10 +27,10 @@ export default class AssistantController implements IAssistantController {
 
   confirm = asyncHandler(async (req: Request, res: Response) => {
     const adminId = this.getAdminId(req);
-    const { pendingId, approved } = req.body;
+    const { pendingId, approved, edits } = req.body;
     openSSE(res);
     try {
-      await this.assistantService.confirm(res, pendingId, approved, adminId);
+      await this.assistantService.confirm(res, pendingId, approved, adminId, edits);
       closeSSE(res);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Assistant failed';

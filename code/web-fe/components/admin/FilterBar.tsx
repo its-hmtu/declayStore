@@ -15,10 +15,26 @@ import { useState } from 'react';
 import { Search, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { Card, CardContent } from '@/components/ui/card';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { DateRange } from '@/lib/admin-table';
+
+/** `DateRange` stores plain `yyyy-mm-dd` strings; `DatePicker` works in `Date`. */
+function parseISODate(value?: string): Date | null {
+  if (!value) return null;
+  const [y, m, d] = value.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function toISODate(date: Date | null): string | undefined {
+  if (!date) return undefined;
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export interface FilterFieldDef {
   /** Key in the `values` record. */
@@ -150,10 +166,10 @@ export default function FilterBar({
   return (
     <Card className="mb-4 gap-0 py-0">
       <CardContent className="p-4">
-        <form onSubmit={apply}>
+        <form onSubmit={apply} className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-wrap items-end gap-3">
             {showSearch && (
-              <div className="min-w-[14rem] flex-1 space-y-1.5">
+              <div className="max-w-[10rem] flex-1 space-y-1.5">
                 <Label htmlFor="filter-search">{searchLabel}</Label>
                 <div className="relative">
                   <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-faint" />
@@ -172,15 +188,20 @@ export default function FilterBar({
               <div key={field.key} className="min-w-[10rem] space-y-1.5">
                 <Label htmlFor={`filter-${field.key}`}>{field.label}</Label>
                 {field.type === 'select' || !field.type ? (
-                  <NativeSelect
-                    id={`filter-${field.key}`}
+                  <Select
                     value={draft.values[field.key] ?? field.options?.[0]?.value ?? ''}
-                    onChange={(e) => setValue(field.key, e.target.value)}
+                    onValueChange={(value) => setValue(field.key, value)}
+                    
                   >
-                    {(field.options ?? []).map((option) => (
-                      <option key={option.value} value={option.value}>{option.label}</option>
-                    ))}
-                  </NativeSelect>
+                    <SelectTrigger id={`filter-${field.key}`} className='m-0' style={{ margin: 0 }}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(field.options ?? []).map((option) => (
+                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 ) : (
                   <Input
                     id={`filter-${field.key}`}
@@ -196,63 +217,64 @@ export default function FilterBar({
             {showDateField && (
               <div className="min-w-[10rem] space-y-1.5">
                 <Label htmlFor="filter-date-field">Date field</Label>
-                <NativeSelect
-                  id="filter-date-field"
+                <Select
                   value={draft.field}
-                  onChange={(e) => setDraft((d) => ({ ...d, field: e.target.value }))}
+                  onValueChange={(value) => setDraft((d) => ({ ...d, field: value }))}
                 >
-                  {dateFieldOptions!.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger id="filter-date-field">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {dateFieldOptions!.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             )}
 
             {showDates && (
               <>
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 flex flex-col">
                   <Label htmlFor="filter-date-from">From date</Label>
-                  <Input
+                  <DatePicker
                     id="filter-date-from"
-                    type="date"
-                    value={draft.range.from ?? ''}
+                    value={parseISODate(draft.range.from)}
                     // Stops the picker offering a start date after the end date.
-                    max={draft.range.to || undefined}
-                    onChange={(e) => setDraft((d) => ({ ...d, range: { ...d.range, from: e.target.value || undefined } }))}
+                    maxDate={parseISODate(draft.range.to) ?? undefined}
+                    onChange={(date) => setDraft((d) => ({ ...d, range: { ...d.range, from: toISODate(date) } }))}
                     className="w-[10rem]"
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 flex flex-col">
                   <Label htmlFor="filter-date-to">To date</Label>
-                  <Input
+                  <DatePicker
                     id="filter-date-to"
-                    type="date"
-                    value={draft.range.to ?? ''}
-                    min={draft.range.from || undefined}
-                    onChange={(e) => setDraft((d) => ({ ...d, range: { ...d.range, to: e.target.value || undefined } }))}
+                    value={parseISODate(draft.range.to)}
+                    minDate={parseISODate(draft.range.from) ?? undefined}
+                    onChange={(date) => setDraft((d) => ({ ...d, range: { ...d.range, to: toISODate(date) } }))}
                     className="w-[10rem]"
                   />
                 </div>
               </>
             )}
-
-            <div className="flex items-center gap-2">
+          </div>
+          <div className="flex items-center gap-2">
               <Button type="submit" size="sm" disabled={!dirty}>
-                <SlidersHorizontal size={14} /> Apply
+                Apply
               </Button>
               {(active || dirty) && (
                 <Button type="button" size="sm" variant="ghost" onClick={reset}>
-                  <RotateCcw size={14} /> Reset
+                  Reset
                 </Button>
               )}
             </div>
-          </div>
 
-          {dirty && (
+          {/* {dirty && (
             <p className="mt-2 text-xs text-text-muted">
               Filters changed — press Apply to run the query.
             </p>
-          )}
+          )} */}
         </form>
       </CardContent>
     </Card>

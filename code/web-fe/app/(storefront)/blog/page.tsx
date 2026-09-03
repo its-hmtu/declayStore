@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { articlesApi } from '@/lib/api';
+import { getServerLocale } from '@/lib/i18n/server';
 
 export const metadata: Metadata = { title: 'Journal' };
 
@@ -11,6 +12,8 @@ export default async function BlogPage({
 }) {
   const { page: pageStr } = await searchParams;
   const page = Number(pageStr ?? '1');
+  const { t, locale } = await getServerLocale();
+  const dateLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
 
   let articles: Awaited<ReturnType<typeof articlesApi.list>>['data'] = [];
   let meta: Awaited<ReturnType<typeof articlesApi.list>>['meta'];
@@ -22,11 +25,11 @@ export default async function BlogPage({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
-      <h1 className="font-serif text-4xl font-bold text-text mb-2">Journal</h1>
-      <p className="text-text-muted mb-10">Stories, process notes, and inspiration from the studio.</p>
+      <h1 className="font-serif text-4xl font-bold text-text mb-2">{t('blog.title')}</h1>
+      <p className="text-text-muted mb-10">{t('blog.subtitle')}</p>
 
       {articles.length === 0 ? (
-        <p className="text-text-muted py-20 text-center">No articles yet. Check back soon.</p>
+        <p className="text-text-muted py-20 text-center">{t('blog.empty')}</p>
       ) : (
         <>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -41,7 +44,7 @@ export default async function BlogPage({
                 )}
                 <div className="p-5">
                   <p className="text-xs text-text-muted uppercase tracking-wider mb-2">
-                    {new Date(article.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    {new Date(article.createdAt).toLocaleDateString(dateLocale, { month: 'short', day: 'numeric', year: 'numeric' })}
                   </p>
                   <h2 className="font-serif font-semibold text-text group-hover:text-brand transition-colors line-clamp-2">
                     {article.title}

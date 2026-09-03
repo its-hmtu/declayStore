@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import Modal from '@/components/admin/Modal';
 
 function fmt(iso: string | null): string {
   if (!iso) return '—';
@@ -133,6 +134,8 @@ export default function CampaignsClient() {
   );
 }
 
+const FORM_ID = 'campaign-form';
+
 function CampaignForm({
   campaign, products, onSaved, onCancel,
 }: {
@@ -223,8 +226,23 @@ function CampaignForm({
   }
 
   return (
-    <Card className="mb-6 p-5 py-5">
-      <form onSubmit={submit} className="space-y-4">
+    <Modal
+      open
+      onClose={onCancel}
+      title={campaign ? 'Edit Campaign' : 'New Campaign'}
+      size="lg"
+      // Đang gửi thì không cho đóng bằng Esc / click nền: form biến mất trong khi
+      // request vẫn chạy, admin không biết nó thành công hay không.
+      dismissable={!saving}
+      footer={
+        <>
+          <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={saving}>Cancel</Button>
+          <Button type="submit" form={FORM_ID} size="sm" loading={saving}>{campaign ? 'Save changes' : 'Create campaign'}</Button>
+        </>
+      }
+    >
+      {/* Nút submit nằm ở footer của Modal, ngoài <form> — nối lại bằng form="id". */}
+      <form id={FORM_ID} onSubmit={submit} className="space-y-4">
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <Label className="mb-1.5 block">Name *</Label>
@@ -326,12 +344,7 @@ function CampaignForm({
             )}
           </div>
         )}
-
-        <div className="flex gap-2 pt-1">
-          <Button type="submit" size="sm" loading={saving}>{campaign ? 'Save changes' : 'Create campaign'}</Button>
-          <Button type="button" variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
-        </div>
       </form>
-    </Card>
+    </Modal>
   );
 }

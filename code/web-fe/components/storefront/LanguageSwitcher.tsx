@@ -7,13 +7,15 @@ import Button from '@/components/ui/Button';
 import { Globe } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+/* Endonyms: each language names itself, so the list is readable whatever the
+   current locale is. */
 const OPTIONS: { key: 'vi' | 'en'; label: string }[] = [
-  { key: 'vi', label: 'Vietnam' },
+  { key: 'vi', label: 'Tiếng Việt' },
   { key: 'en', label: 'English' },
 ];
 
 export default function LanguageSwitcher() {
-  const { locale, setLocale } = useT();
+  const { locale, setLocale, t } = useT();
   const current = OPTIONS.find((o) => o.key === locale) ?? OPTIONS[0];
 
   return (
@@ -26,7 +28,7 @@ export default function LanguageSwitcher() {
       </PopoverTrigger>
 
       <PopoverContent align="end" className="w-36 p-1">
-        <div role="menu" aria-label="Language selector" className="flex flex-col">
+        <div role="menu" aria-label={t('a11y.languageSelector')} className="flex flex-col">
           {OPTIONS.map((opt) => (
             <button
               key={opt.key}

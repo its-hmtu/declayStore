@@ -11,6 +11,7 @@ import type { Order, Shipment, OrderStatus } from '@/lib/types';
 import { ordersApi, shipmentApi } from '@/lib/api';
 import { auth } from '@/lib/auth';
 import Button from '@/components/ui/Button';
+import Modal from '@/components/ui/Modal';
 import OrderTimeline from '@/components/storefront/OrderTimeline';
 import TrackingCode from '@/components/storefront/TrackingCode';
 import ReturnForm from '@/components/storefront/ReturnForm';
@@ -57,6 +58,7 @@ export default function OrderDetailClient({
   const [shipment, setShipment] = useState<Shipment | null>(null);
   const [loading,  setLoading]  = useState(true);
   const [cancelling, setCancelling] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelRequested, setCancelRequested] = useState(false);
   const [showReturn, setShowReturn] = useState(false);
   const [returnSent, setReturnSent] = useState(false);
@@ -88,22 +90,23 @@ export default function OrderDetailClient({
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
   }, [orderId]);
 
+  /** Huỷ đơn là hành động không đảo ngược được, nên phải qua modal xác nhận. */
   async function handleCancel() {
     const token = auth.getToken();
     if (!token || !order) return;
-    if (!window.confirm('Bạn chắc chắn muốn huỷ đơn hàng này?')) return;
     setCancelling(true);
     try {
       const res = await ordersApi.cancel(token, orderId);
       if (res.data.outcome === 'cancelled') {
         setOrder(res.data.order);
-        toast.success('Đã huỷ đơn. Nếu đã thanh toán, tiền sẽ được hoàn theo phương thức đã trả.');
+        toast.success(t('orderDetail.cancelledToast'));
       } else {
         setCancelRequested(true);
-        toast.success('Đơn đã có vận đơn — yêu cầu huỷ đã gửi, chờ cửa hàng duyệt.');
+        toast.success(t('orderDetail.cancelRequestedToast'));
       }
+      setConfirmCancel(false);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Huỷ đơn thất bại.');
+      toast.error(err instanceof Error ? err.message : t('orderDetail.cancelFailed'));
     } finally {
       setCancelling(false);
     }
@@ -115,7 +118,7 @@ export default function OrderDetailClient({
       <Skeleton className="h-40 w-full" />
     </div>
   );
-  if (!order) return <div className={`${containerClass || 'py-6'} text-center text-text-muted`}>Order not found.</div>;
+  if (!order) return <div className={`${containerClass || 'py-6'} text-center text-text-muted`}>{t('orderDetail.notFound')}</div>;
 
   const st = order.status as OrderStatus;
   const meta = STATUS_META[st] ?? STATUS_META.pending_payment;
@@ -130,14 +133,16 @@ export default function OrderDetailClient({
   const items = order.items ?? [];
   const discount = Number(order.discountAmount ?? 0);
   const shipFee = Number(order.shippingFee ?? 0);
-  const showActions = (CANCELLABLE.includes(st) && !cancelRequested) || (st === 'delivered' && !returnSent && !showReturn);
+  // Nút trả hàng vẫn hiển thị khi modal mở — nếu ẩn đi, hàng nút sẽ co lại
+  // ngay phía sau lớp phủ và trang giật một nhịp.
+  const showActions = (CANCELLABLE.includes(st) && !cancelRequested) || (st === 'delivered' && !returnSent);
 
   return (
     <div className={containerClass}>
       {paymentSuccess && (
         <div className="mb-4 p-4 rounded-xl bg-success/10 border border-success/20 flex items-center gap-3 text-success">
           <CheckCircle size={20} />
-          <p className="font-medium">Thanh toán thành công! Cửa hàng đang chuẩn bị đơn của bạn.</p>
+          <p className="font-medium">{t('orderDetail.paymentSuccessBanner')}</p>
         </div>
       )}
 
@@ -166,26 +171,59 @@ export default function OrderDetailClient({
       {showActions && (
         <div className="mb-4 flex flex-wrap justify-end gap-2">
           {CANCELLABLE.includes(st) && !cancelRequested && (
-            <Button variant="outline" size="sm" onClick={handleCancel} disabled={cancelling}>
-              {cancelling ? 'Đang huỷ…' : t('orderDetail.cancel')}
+            <Button variant="outline" size="sm" onClick={() => setConfirmCancel(true)} disabled={cancelling}>
+              {cancelling ? t('orderDetail.cancelling') : t('orderDetail.cancel')}
             </Button>
           )}
-          {st === 'delivered' && !returnSent && !showReturn && (
+          {st === 'delivered' && !returnSent && (
             <Button variant="outline" size="sm" onClick={() => setShowReturn(true)}>{t('orderDetail.return')}</Button>
           )}
         </div>
       )}
       {cancelRequested && (
         <div className="mb-4 p-4 rounded-xl bg-warning/10 border border-warning/20 text-sm text-text">
-          Yêu cầu huỷ đã được gửi. Cửa hàng sẽ duyệt và huỷ vận đơn trước khi hoàn tiền cho bạn.
+          {t('orderDetail.cancelPendingNotice')}
         </div>
       )}
       {returnSent && (
         <div className="mb-4 p-4 rounded-xl bg-success/10 border border-success/20 text-sm text-text">
-          Đã gửi yêu cầu trả hàng. Cửa hàng sẽ duyệt và hướng dẫn bạn gửi hàng về.
+          {t('orderDetail.returnSentNotice')}
         </div>
       )}
-      {showReturn && <div className="mb-4"><ReturnForm order={order} onDone={() => { setShowReturn(false); setReturnSent(true); }} /></div>}
+      {/* Xác nhận huỷ đơn */}
+      <Modal
+        open={confirmCancel}
+        onClose={() => { if (!cancelling) setConfirmCancel(false); }}
+        title={t('orderDetail.confirmCancelTitle')}
+        closeLabel={t('common.close')}
+        className="max-w-md"
+      >
+        <p className="text-sm text-text-muted leading-relaxed">{t('orderDetail.confirmCancel')}</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={() => setConfirmCancel(false)} disabled={cancelling}>
+            {t('orderDetail.keepOrder')}
+          </Button>
+          <Button size="sm" variant="danger" onClick={handleCancel} loading={cancelling}>
+            {t('orderDetail.confirmCancelCta')}
+          </Button>
+        </div>
+      </Modal>
+
+      {/* Yêu cầu trả hàng */}
+      <Modal
+        open={showReturn}
+        onClose={() => setShowReturn(false)}
+        title={t('return.title')}
+        closeLabel={t('common.close')}
+        className="max-w-2xl"
+      >
+        <ReturnForm
+          order={order}
+          embedded
+          onCancel={() => setShowReturn(false)}
+          onDone={() => { setShowReturn(false); setReturnSent(true); }}
+        />
+      </Modal>
 
       {/* Thông tin giao hàng */}
       {addr && (

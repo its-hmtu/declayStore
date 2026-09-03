@@ -48,7 +48,7 @@ const NAV: NavGroup[] = [
     title: 'Manage orders',
     items: [
       { href: '/admin/orders', label: 'Orders', icon: ShoppingBag },
-      { href: '/admin/shipping-methods', label: 'Shipping', icon: Truck },
+      // { href: '/admin/shipping-methods', label: 'Shipping', icon: Truck },
     ],
   },
   {

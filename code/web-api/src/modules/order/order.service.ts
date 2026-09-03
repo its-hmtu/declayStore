@@ -24,6 +24,7 @@ import { returnRejectionReason } from './order.returns';
 import { cancelRoute, shouldRefundOnCancel } from './order.cancel';
 import { buildVnpayPaymentUrl } from '@/modules/payment-provider/vnpay/vnpay.provider';
 import GhnService from '@/modules/shipping-provider/ghn/ghn.service';
+import { serviceMeta } from '@/modules/shipping-provider/ghn/ghn.services-meta';
 import RefundService from '@/modules/refund/refund.service';
 import { CancellationRequest } from './order-requests.entity';
 import { generateOrderCode } from './order.code';
@@ -148,6 +149,8 @@ export default class OrderService implements IOrderService {
     let resolvedShippingMethodId: number | null = null;
     let ghnWeightGram: number | null = null;
     let ghnServiceId: number | null = null;
+    let ghnServiceTypeId: number | null = null;
+    let ghnCarrierFeeVnd: number | null = null;
 
     const destinationDistrictId = data.ghnDistrictId ?? shippingAddress?.ghnDistrictId ?? null;
     const destinationWardCode = data.ghnWardCode ?? shippingAddress?.ghnWardCode ?? null;
@@ -165,6 +168,15 @@ export default class OrderService implements IOrderService {
         })),
         subtotalVnd: subtotal,
         serviceId: data.ghnServiceId ?? null,
+        // Khai CÙNG bộ tham số tính tiền như buildCreateOrderPayload, nếu không
+        // cước lưu trên đơn sẽ thấp hơn cước GHN thu thật đúng bằng
+        // insurance_fee + cod_fee — và cửa hàng gánh phần chênh mà không biết.
+        insuranceValueVnd: subtotal,
+        // Tiền thu hộ = số khách trả shipper. Dùng hàng-trừ-giảm-giá thay vì
+        // totalAmount vì totalAmount còn phụ thuộc chính phí ship đang tính (vòng
+        // lặp). Với chính sách miễn phí ship hiện tại hai số này bằng nhau; nếu
+        // bật lại thu phí thì đây là xấp xỉ thiếu đúng bằng phí ship.
+        codValueVnd: isCod ? Math.max(0, round2(subtotal - discountAmount)) : 0,
       });
 
       // Không báo được phí thì KHÔNG tạo đơn: thà chặn còn hơn nhận một đơn
@@ -180,6 +192,14 @@ export default class OrderService implements IOrderService {
       shippingFee = quote.feeVnd;
       ghnWeightGram = quote.weightGram;
       ghnServiceId = quote.serviceId;
+      // Loại dịch vụ của CHÍNH dịch vụ vừa báo giá. Chỉ rơi về mặc định toàn cục
+      // khi GHN không cho biết (tuyến chưa cache) — nếu không, khách chọn "Giao
+      // tiết kiệm" mà đơn lại ghi "Chuẩn", và vận đơn ở nhánh dự phòng cũng sai.
+      ghnServiceTypeId = quote.serviceTypeId ?? config.ghn.serviceTypeId;
+      // Cước GHN, KHÔNG phải phần khách trả. Với chính sách miễn phí ship thì
+      // phần khách trả luôn bằng 0, nên nếu lưu con số đó thì mọi đơn đều ghi
+      // "chi phí giao hàng = 0" và báo cáo lãi/lỗ mất hẳn khoản cửa hàng gánh.
+      ghnCarrierFeeVnd = quote.carrierFeeVnd;
     } else if (shippingMethodId) {
       const method = await ShippingMethod.findByPk(shippingMethodId);
       if (!method || !method.isActive) throw httpError(400, 'Selected shipping method is not available');
@@ -240,11 +260,13 @@ export default class OrderService implements IOrderService {
           ...(ghnWeightGram != null
             ? {
                 shippingCarrier: 'ghn',
-                shippingFeeQuoted: shippingFee,
+                // Cước GHN đã báo lúc đặt — đối chiếu với `order_shipments.cost`
+                // (cước thật lúc tạo vận đơn) để biết báo giá có chuẩn không.
+                shippingFeeQuoted: ghnCarrierFeeVnd ?? shippingFee,
                 shippingWeightGram: ghnWeightGram,
                 // M-22: lưu dịch vụ ĐÃ CHỌN để lúc tạo vận đơn dùng đúng nó.
                 ghnServiceId: ghnServiceId,
-                ghnServiceTypeId: config.ghn.serviceTypeId,
+                ghnServiceTypeId: ghnServiceTypeId ?? config.ghn.serviceTypeId,
               }
             : {}),
           totalAmount,
@@ -421,6 +443,17 @@ export default class OrderService implements IOrderService {
         { model: OrderItem, as: 'items', include: [{ model: ProductVariant, as: 'variant' }] },
         { model: Address, as: 'shippingAddress' },
         { model: OrderShipment, as: 'shipment' },
+        // Đủ để trang chi tiết trả lời được "ai đặt, trả bằng gì, giảm giá nào"
+        // mà không phải gọi thêm endpoint nào khác. Khách vãng lai không có bản
+        // ghi User — trang đọc guestName/guestEmail/guestPhone trên chính đơn.
+        { model: User, as: 'user', attributes: ['id', 'fullName', 'email', 'phoneNumber'] },
+        { model: DiscountCode, as: 'discountCode', attributes: ['id', 'code'] },
+        { model: Payment, as: 'payments' },
+        { model: Refund, as: 'refunds' },
+      ],
+      order: [
+        [{ model: Payment, as: 'payments' }, 'createdAt', 'ASC'],
+        [{ model: Refund, as: 'refunds' }, 'createdAt', 'ASC'],
       ],
     });
     if (!order) throw httpError(404, 'Order not found');
@@ -431,11 +464,11 @@ export default class OrderService implements IOrderService {
     const order = await Order.findByPk(orderId);
     if (!order) throw httpError(404, 'Order not found');
 
-    // W-08: shipping is a real, human action. Orders become 'shipped' only via the
-    // shipment endpoint (which requires a carrier + tracking number), never here.
-    if (status === 'shipped') {
-      throw httpError(400, 'To mark an order shipped, create a shipment (carrier + tracking) via POST /admin/orders/:id/shipment.');
-    }
+    // W-08 (đã nới): trước đây 'shipped' bị chặn ở đây, bắt buộc phải đi qua
+    // endpoint tạo vận đơn. Thực tế vận hành không chịu được ràng buộc đó —
+    // trạng thái ở GHN chỉ tiến khi shipper thao tác thật, nên đơn đứng mãi ở
+    // 'processing' dù hàng đã gửi đi. Admin nay đổi tay được; luật tiến-một-chiều
+    // bên dưới vẫn giữ, và tạo vận đơn GHN vẫn tự đẩy đơn sang 'shipped'.
 
     // W-21: order status is forward-only; terminal states are locked.
     const transitionError = statusTransitionError(order.status, status);
@@ -535,6 +568,13 @@ export default class OrderService implements IOrderService {
       ? (await ShippingMethod.findByPk(order.shippingMethodId, { attributes: ['name'] }))?.name ?? null
       : null;
 
+    // Đơn giao qua GHN không có shippingMethodId, nên trước đây khách chọn "Giao
+    // tiết kiệm" mà xác nhận đơn chỉ ghi "Giao bởi GHN". Dịch ngược loại dịch vụ
+    // đã lưu trên đơn về đúng tên đã hiển thị lúc thanh toán.
+    const ghnServiceName = order.ghnServiceTypeId
+      ? serviceMeta(order.ghnServiceTypeId).name
+      : null;
+
     return {
       orderCode: order.orderCode,
       status: order.status,
@@ -554,6 +594,7 @@ export default class OrderService implements IOrderService {
           }
         : null,
       shippingMethodName: shippingMethodName
+        ?? ghnServiceName
         ?? (anyOrder.shipment?.carrier ? `Giao bởi ${anyOrder.shipment.carrier}` : null),
       estimatedDeliveryAt: anyOrder.shipment?.estimatedDeliveryAt
         ? anyOrder.shipment.estimatedDeliveryAt.toISOString()

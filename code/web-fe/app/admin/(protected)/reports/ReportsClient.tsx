@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { TrendingUp, Eye, Package } from 'lucide-react';
-import type { TopSkuReport, ProductViewRow } from '@/lib/types';
+import { TrendingUp, Eye, Package, CalendarDays } from 'lucide-react';
+import type { TopSkuReport, ProductViewRow, DailySalesReport } from '@/lib/types';
 import { adminReportsApi } from '@/lib/api';
 import { adminAuth } from '@/lib/auth';
 import { formatPrice } from '@/lib/utils';
 import FilterBar from '@/components/admin/FilterBar';
+import DailyRevenueChart from '@/components/admin/DailyRevenueChart';
 import { Card, CardContent } from '@/components/ui/card';
 
 const PERIODS = [
@@ -22,6 +23,7 @@ export default function ReportsClient() {
   const [period, setPeriod] = useState('30d');
   const [report, setReport] = useState<TopSkuReport | null>(null);
   const [views, setViews]   = useState<ProductViewRow[]>([]);
+  const [daily, setDaily]   = useState<DailySalesReport | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -29,12 +31,14 @@ export default function ReportsClient() {
     if (!token) return;
     setLoading(true);
     try {
-      const [skus, v] = await Promise.all([
+      const [skus, v, d] = await Promise.all([
         adminReportsApi.topSkus(token, period, 20),
         adminReportsApi.productViews(token, 10),
+        adminReportsApi.dailyRevenue(token, period),
       ]);
       setReport(skus.data);
       setViews(v.data);
+      setDaily(d.data);
     } catch {
       toast.error('Failed to load reports.');
     } finally {
@@ -68,6 +72,54 @@ export default function ReportsClient() {
         <StatCard icon={<TrendingUp size={18} />} label="Revenue" value={totals ? `${formatPrice(totals.totalRevenue)}` : '—'} />
         <StatCard icon={<Eye size={18} />} label="SKUs with sales" value={totals ? String(totals.skuCount) : '—'} />
       </div>
+
+      {/* M-52: when the money came in, not just what sold. */}
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h2 className="font-medium text-text">Revenue by day</h2>
+        {daily && (
+          <p className="text-xs text-text-muted">
+            <CalendarDays size={12} className="mr-1 inline" />
+            {formatPrice(daily.totals.averageDailyRevenue)}/day average over {daily.totals.dayCount} days
+            {daily.best && <> · best {daily.best.date} at {formatPrice(daily.best.revenue)}</>}
+            {daily.totals.orderCount > 0 && <> · {formatPrice(daily.totals.averageOrderValue)} per order</>}
+          </p>
+        )}
+      </div>
+      <Card className="overflow-hidden py-0 mb-10">
+        {loading && <p className="px-4 py-12 text-center text-sm text-text-muted">Loading…</p>}
+        {!loading && daily && <DailyRevenueChart rows={daily.rows} />}
+
+        {!loading && daily && daily.rows.length > 0 && (
+          <details className="border-t border-border">
+            <summary className="cursor-pointer px-4 py-2.5 text-xs font-medium text-text-muted hover:text-text">
+              Show the day-by-day table
+            </summary>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-y border-border bg-surface-alt text-text-muted text-xs uppercase tracking-wider">
+                  <th className="px-4 py-3 text-left">Date</th>
+                  <th className="px-4 py-3 text-right">Orders</th>
+                  <th className="px-4 py-3 text-right">Units</th>
+                  <th className="px-4 py-3 text-right">Revenue</th>
+                </tr>
+              </thead>
+              <tbody>
+                {/* Newest first: the recent days are the ones being checked. */}
+                {[...daily.rows].reverse().map((row) => (
+                  <tr key={row.date} className="border-b border-border last:border-0">
+                    <td className="px-4 py-2.5 font-mono text-xs text-text">{row.date}</td>
+                    <td className="px-4 py-2.5 text-right text-text-muted">{row.orderCount || '—'}</td>
+                    <td className="px-4 py-2.5 text-right text-text-muted">{row.unitsSold || '—'}</td>
+                    <td className={`px-4 py-2.5 text-right ${row.revenue > 0 ? 'text-text' : 'text-text-faint'}`}>
+                      {row.revenue > 0 ? formatPrice(row.revenue) : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        )}
+      </Card>
 
       {/* Top SKUs */}
       <h2 className="font-medium text-text mb-3">Top selling SKUs</h2>

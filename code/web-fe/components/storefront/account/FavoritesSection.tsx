@@ -44,7 +44,7 @@ export default function FavoritesSection() {
       const res = await wishlistApi.remove(token, itemId);
       setWishlist(res.data);
     } catch {
-      toast.error('Không xoá được.');
+      toast.error(t('wishlist.removeFailed'));
     } finally {
       setBusy(null);
     }
@@ -58,9 +58,9 @@ export default function FavoritesSection() {
       await addItem(variantId, 1);
       const res = await wishlistApi.remove(token, itemId);
       setWishlist(res.data);
-      toast.success('Đã thêm vào giỏ.');
+      toast.success(t('wishlist.addedToCart'));
     } catch {
-      toast.error('Không thêm được vào giỏ.');
+      toast.error(t('wishlist.addToCartFailed'));
     } finally {
       setBusy(null);
     }
@@ -132,7 +132,7 @@ export default function FavoritesSection() {
                       {v?.product?.name}
                     </Link>
                   ) : (
-                    <p className="font-medium text-text">{v?.product?.name ?? 'Product'}</p>
+                    <p className="font-medium text-text">{v?.product?.name ?? t('common.product')}</p>
                   )}
                   <p className="text-sm text-text-muted mt-0.5">{v?.name}</p>
                   <p className="mt-0.5 font-mono text-sm text-brand">{formatPrice(Number(v?.price ?? 0))}</p>

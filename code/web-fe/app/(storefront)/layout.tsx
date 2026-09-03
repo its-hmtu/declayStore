@@ -13,7 +13,7 @@ import { getServerLocale } from '@/lib/i18n/server';
 
 export const metadata: Metadata = {
   title: { default: 'Declay Store', template: '%s | Declay' },
-  description: 'Handcrafted figures made with love.',
+  description: 'Tượng thủ công được làm bằng cả tấm lòng.',
 };
 
 export default async function StorefrontLayout({ children }: { children: React.ReactNode }) {

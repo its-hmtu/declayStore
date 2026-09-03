@@ -70,7 +70,7 @@ export default function SettingsClient() {
   );
 
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-full">
       <div className="flex items-center justify-between mb-2">
         <h1 className="font-serif text-3xl font-bold text-text">Site Settings</h1>
         <Button size="sm" loading={saving} onClick={save}><Save size={15} /> Save all</Button>

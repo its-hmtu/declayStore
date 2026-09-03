@@ -11,9 +11,7 @@ import { statusTransitionError } from '@/modules/order/order.pricing';
 import { httpError } from '@/utils/http-error';
 import { queueOrderStatusEmail, queueShipmentEmail } from '@/lib/email-queue';
 import NotificationService from '@/modules/notification/notification.service';
-import config from '@/config/env';
 import { getShippingProvider } from '@/modules/shipping-provider';
-import ShipmentTrackingService from '@/modules/shipment/shipment.service';
 import type {
   IOrderShipment,
   IOrderShipmentService,
@@ -142,8 +140,12 @@ export default class OrderShipmentService implements IOrderShipmentService {
 
     // Chặn tạo trùng ở phía mình TRƯỚC khi gọi GHN. `client_order_code` là lớp
     // bảo vệ thứ hai, nhưng không nên dựa vào nó để tiết kiệm một round-trip.
+    // Vận đơn ĐÃ HUỶ thì cho tạo lại — đó là cả mục đích của nút huỷ.
+    // ⚠️ `client_order_code` vẫn là orderCode cũ, mà GHN trả về vận đơn cũ khi
+    // gặp lại mã này. Nếu GHN trả đúng mã đã huỷ thay vì cấp mã mới, phải đổi
+    // sang mã có hậu tố (orderCode-2) — kiểm tra khi chạy live lần đầu.
     const existing = await OrderShipment.findOne({ where: { orderId } });
-    if (existing?.trackingNumber) {
+    if (existing?.trackingNumber && existing.status !== 'cancelled') {
       throw httpError(409, `Đơn này đã có vận đơn: ${existing.trackingNumber}`);
     }
 
@@ -265,22 +267,39 @@ export default class OrderShipmentService implements IOrderShipmentService {
     return shipment.toJSON() as IOrderShipment;
   }
 
-  /** Simulate a carrier tracking event (mock provider / non-production only). */
-  async simulate(orderId: number, rawStatus: string): Promise<IOrderShipment> {
-    const provider = getShippingProvider();
-    if (!provider.isMock && config.server.env === 'production') {
-      throw httpError(403, 'Tracking simulation is only available with the mock provider / non-production.');
-    }
+  /**
+   * Huỷ vận đơn GHN của một đơn.
+   *
+   * Gọi `/v2/switch-status/cancel` bên GHN TRƯỚC, chỉ ghi nhận ở phía mình khi
+   * GHN xác nhận. Làm ngược lại thì cơ sở dữ liệu nói "đã huỷ" trong khi shipper
+   * vẫn tới lấy hàng.
+   *
+   * KHÔNG đụng tới trạng thái ĐƠN: trạng thái đơn là tiến-một-chiều, và việc đơn
+   * đi tiếp thế nào sau khi huỷ vận đơn là quyết định của con người (giao lại,
+   * đổi đơn vị vận chuyển, hay huỷ hẳn đơn qua luồng huỷ/hoàn tiền).
+   */
+  async cancelGhnShipment(orderId: number): Promise<IOrderShipment> {
     const shipment = await OrderShipment.findOne({ where: { orderId } });
-    if (!shipment) throw httpError(404, 'Shipment not found');
-    if (!shipment.providerShipmentId) throw httpError(400, 'Shipment has no provider id to simulate against');
-    await new ShipmentTrackingService().applyTrackingUpdate({
-      providerShipmentId: shipment.providerShipmentId,
-      rawStatus,
-      event: `simulated:${rawStatus}`,
+    if (!shipment) throw httpError(404, 'Đơn này chưa có vận đơn.');
+    if (!shipment.trackingNumber) throw httpError(400, 'Vận đơn chưa có mã GHN để huỷ.');
+    if (shipment.status === 'cancelled') throw httpError(409, 'Vận đơn này đã huỷ rồi.');
+    if (['delivered', 'returned'].includes(shipment.status)) {
+      throw httpError(400, `Vận đơn đã ở trạng thái "${shipment.status}" — không huỷ được nữa.`);
+    }
+
+    const result = await new GhnService().cancelShipment(shipment.trackingNumber);
+    if (!result.success) {
+      throw httpError(409, `GHN không huỷ được vận đơn (${result.message ?? 'có thể shipper đã lấy hàng'}).`);
+    }
+
+    await shipment.update({
+      status: 'cancelled',
+      lastEvent: 'Đã huỷ vận đơn theo yêu cầu của cửa hàng',
+      lastEventAt: new Date(),
     });
-    const fresh = await OrderShipment.findOne({ where: { orderId } });
-    return fresh!.toJSON() as IOrderShipment;
+
+    logger.info('GHN shipment cancelled', { orderId, trackingNumber: shipment.trackingNumber });
+    return shipment.toJSON() as IOrderShipment;
   }
 
   /**

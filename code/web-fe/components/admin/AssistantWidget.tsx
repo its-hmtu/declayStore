@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, X, Send, AlertTriangle } from 'lucide-react';
+import { Sparkles, X, Send, ShieldAlert } from 'lucide-react';
 import { streamSSE } from '@/lib/sse';
 import { adminAuth } from '@/lib/auth';
+import AssistantActionModal, { type AssistantAction } from './AssistantActionModal';
 
 interface Msg { role: 'user' | 'assistant'; text: string }
-interface PendingAction { name: string; input: Record<string, unknown>; destructive: boolean }
-interface Pending { pendingId: string; actions: PendingAction[] }
+interface Pending { pendingId: string; actions: AssistantAction[] }
 
 export default function AssistantWidget() {
   const [open, setOpen]       = useState(false);
@@ -43,7 +43,7 @@ export default function AssistantWidget() {
         } else if (event === 'tool' && typeof data.name === 'string') {
           appendDelta(`\n_⚙️ ${data.name}_\n`);
         } else if (event === 'confirm') {
-          setPending({ pendingId: String(data.pendingId), actions: (data.actions as PendingAction[]) ?? [] });
+          setPending({ pendingId: String(data.pendingId), actions: (data.actions as AssistantAction[]) ?? [] });
         } else if (event === 'error') {
           appendDelta(`\n⚠️ ${data.message ?? 'Something went wrong.'}`);
         }
@@ -62,12 +62,17 @@ export default function AssistantWidget() {
     await runStream('/admin/assistant', { message: text, sessionId: sessionId.current });
   }
 
-  async function resolve(approved: boolean) {
+  /**
+   * M-49: `edits` carries whatever the admin changed in the review form. The
+   * server merges it against each tool's own schema, so what runs is what was
+   * approved rather than what the model first proposed.
+   */
+  async function resolve(approved: boolean, edits?: Record<string, Record<string, unknown>>) {
     if (!pending) return;
     const { pendingId } = pending;
     setPending(null);
     setMsgs((m) => [...m, { role: 'assistant', text: '' }]);
-    await runStream('/admin/assistant/confirm', { pendingId, approved });
+    await runStream('/admin/assistant/confirm', { pendingId, approved, edits });
   }
 
   return (
@@ -103,21 +108,15 @@ export default function AssistantWidget() {
 
             {pending && (
               <div className="rounded-xl border border-warning/50 bg-warning/10 p-3 text-sm">
-                <p className="flex items-center gap-1.5 font-medium text-text mb-2">
-                  <AlertTriangle size={15} className="text-warning" /> Confirm action
+                <p className="mb-1 flex items-center gap-1.5 font-medium text-text">
+                  <ShieldAlert size={15} className="text-warning" />
+                  {pending.actions.length > 1
+                    ? `${pending.actions.length} actions need your review`
+                    : 'This action needs your review'}
                 </p>
-                <ul className="space-y-1 mb-3">
-                  {pending.actions.map((a, i) => (
-                    <li key={i} className="text-text-muted">
-                      <span className={`font-mono ${a.destructive ? 'text-error' : 'text-text'}`}>{a.name}</span>
-                      <span className="text-xs"> {JSON.stringify(a.input)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex gap-2">
-                  <button onClick={() => resolve(true)} className="px-3 py-1.5 rounded-lg bg-brand text-white text-xs font-medium hover:bg-brand-light">Approve</button>
-                  <button onClick={() => resolve(false)} className="px-3 py-1.5 rounded-lg border border-border text-text-muted text-xs font-medium hover:bg-surface-alt">Cancel</button>
-                </div>
+                <p className="text-xs text-text-muted">
+                  Check the values the assistant filled in — you can change them before it runs.
+                </p>
               </div>
             )}
           </div>
@@ -136,6 +135,14 @@ export default function AssistantWidget() {
           </form>
         </div>
       )}
+
+      <AssistantActionModal
+        open={!!pending}
+        actions={pending?.actions ?? []}
+        busy={busy}
+        onCancel={() => resolve(false)}
+        onApprove={(edits) => resolve(true, edits)}
+      />
     </>
   );
 }

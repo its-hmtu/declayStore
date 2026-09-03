@@ -127,7 +127,7 @@ export default function ChatWidget() {
       // Nobody online and no address to reply to → ask once, do not nag.
       setAsking(!res.data?.staffOnline && !email.trim());
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Could not reach the team right now.');
+      setNotice(err instanceof Error ? err.message : t('chat.handoffFailed'));
     } finally {
       setBusy(false);
     }
@@ -144,7 +144,7 @@ export default function ChatWidget() {
     } catch (err) {
       setMsgs((m) => [...m, {
         role: 'system',
-        text: err instanceof Error ? err.message : 'Message failed to send.',
+        text: err instanceof Error ? err.message : t('chat.sendFailed'),
       }]);
     } finally {
       setBusy(false);
@@ -191,7 +191,7 @@ export default function ChatWidget() {
         } else if (event === 'error') {
           setMsgs((m) => {
             const next = [...m];
-            next[next.length - 1] = { role: 'assistant', text: `⚠️ ${data.message ?? 'Something went wrong.'}` };
+            next[next.length - 1] = { role: 'assistant', text: `⚠️ ${data.message ?? t('common.genericError')}` };
             return next;
           });
         }
@@ -238,7 +238,7 @@ export default function ChatWidget() {
         } else if (event === 'error') {
           setMsgs((m) => {
             const next = [...m];
-            next[next.length - 1] = { role: 'assistant', text: `⚠️ ${data.message ?? 'Something went wrong.'}` };
+            next[next.length - 1] = { role: 'assistant', text: `⚠️ ${data.message ?? t('common.genericError')}` };
             return next;
           });
         }
@@ -262,7 +262,7 @@ export default function ChatWidget() {
           <button
             onClick={() => setOpen((v) => !v)}
             className="fixed bottom-5 right-5 z-50 size-14 rounded-full bg-brand text-white shadow-lg flex items-center justify-center hover:bg-brand-light transition-colors"
-            aria-label="Chat with us"
+            aria-label={t('chat.widgetAria')}
           >
             {open ? <X size={22} /> : <MessageCircle size={22} />}
           </button>
@@ -271,19 +271,19 @@ export default function ChatWidget() {
         <div className="fixed bottom-24 right-5 z-50 w-[22rem] max-w-[calc(100vw-2.5rem)] h-[28rem] flex flex-col rounded-2xl border border-border bg-surface shadow-2xl overflow-hidden">
           <div className="px-4 py-3 border-b border-border bg-brand text-white">
             <p className="font-serif font-semibold">
-              {mode === 'live' ? (staffName ?? 'Declay Support') : 'Declay Assistant'}
+              {mode === 'live' ? (staffName ?? t('chat.supportName')) : t('chat.assistantName')}
             </p>
             <p className="text-xs text-white/70">
-              {mode === 'live' ? 'You are chatting with our team'
-                : mode === 'waiting' ? 'Waiting for someone from the team…'
-                : mode === 'closed' ? 'This conversation has ended'
-                : 'Ask about products, orders & shipping'}
+              {mode === 'live' ? t('chat.statusLive')
+                : mode === 'waiting' ? t('chat.statusWaiting')
+                : mode === 'closed' ? t('chat.statusClosed')
+                : t('chat.statusDefault')}
             </p>
           </div>
 
           <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
             {msgs.length === 0 && (
-              <p className="text-sm text-text-muted">Hi! 👋 How can I help you find the perfect handmade figure today?</p>
+              <p className="text-sm text-text-muted">{t('chat.greeting')}</p>
             )}
             {msgs.map((m, i) => m.role === 'system' ? (
               // M-42: transcript markers ("Mai joined") are notes, not bubbles.
@@ -362,10 +362,10 @@ export default function ChatWidget() {
             >
               <input
                 type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-                placeholder="Your email, so we can reply"
+                placeholder={t('chat.emailPlaceholder')}
                 className="flex-1 px-3 py-2 text-sm border border-border rounded-lg bg-surface focus:outline-none focus:border-brand"
               />
-              <button type="submit" className="text-xs px-3 rounded-lg bg-brand text-white">Send</button>
+              <button type="submit" className="text-xs px-3 rounded-lg bg-brand text-white">{t('chat.send')}</button>
             </form>
           )}
 
@@ -375,13 +375,13 @@ export default function ChatWidget() {
               onChange={(e) => setInput(e.target.value)}
               disabled={mode === 'closed'}
               placeholder={
-                mode === 'closed' ? 'Conversation ended'
-                  : mode === 'waiting' ? 'Keep typing — the team will read this'
-                  : 'Type a message…'
+                mode === 'closed' ? t('chat.inputClosed')
+                  : mode === 'waiting' ? t('chat.inputWaiting')
+                  : t('chat.inputDefault')
               }
               className="flex-1 px-3 py-2 text-sm border border-border rounded-lg bg-surface focus:outline-none focus:border-brand disabled:opacity-50"
             />
-            <button type="submit" disabled={busy || !input.trim() || mode === 'closed'} className="size-9 shrink-0 rounded-lg bg-brand text-white flex items-center justify-center disabled:opacity-40 hover:bg-brand-light transition-colors" aria-label="Send">
+            <button type="submit" disabled={busy || !input.trim() || mode === 'closed'} className="size-9 shrink-0 rounded-lg bg-brand text-white flex items-center justify-center disabled:opacity-40 hover:bg-brand-light transition-colors" aria-label={t('chat.send')}>
               <Send size={16} />
             </button>
           </form>

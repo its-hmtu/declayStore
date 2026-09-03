@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
+import Modal from '@/components/admin/Modal';
 
 export default function PagesClient() {
   const [pages, setPages]       = useState<Page[]>([]);
@@ -117,6 +118,8 @@ export default function PagesClient() {
   );
 }
 
+const FORM_ID = 'page-form';
+
 function PageForm({ page, onSaved, onCancel }: { page?: Page; onSaved: () => void; onCancel: () => void }) {
   const isEdit = !!page;
   const [form, setForm] = useState({
@@ -179,9 +182,23 @@ function PageForm({ page, onSaved, onCancel }: { page?: Page; onSaved: () => voi
 
 
   return (
-    <Card className="mb-6 p-5 py-5 border-brand-lighter bg-brand-faint">
-      <form onSubmit={save} className="space-y-4">
-        <h3 className="font-medium text-text">{isEdit ? `Edit Page — /${form.slug}` : 'New Page'}</h3>
+    <Modal
+      open
+      onClose={onCancel}
+      title={isEdit ? `Edit Page — /${form.slug}` : 'New Page'}
+      size="lg"
+      // Đang gửi thì không cho đóng bằng Esc / click nền: form biến mất trong khi
+      // request vẫn chạy, admin không biết nó thành công hay không.
+      dismissable={!loading}
+      footer={
+        <>
+          <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={loading}>Cancel</Button>
+          <Button type="submit" form={FORM_ID} size="sm" loading={loading}>{isEdit ? 'Save' : 'Create'}</Button>
+        </>
+      }
+    >
+      {/* Nút submit nằm ở footer của Modal, ngoài <form> — nối lại bằng form="id". */}
+      <form id={FORM_ID} onSubmit={save} className="space-y-4">
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <Label className="mb-1.5 block text-xs">Slug {isEdit && <span className="text-text-faint">(fixed)</span>}</Label>
@@ -211,11 +228,11 @@ function PageForm({ page, onSaved, onCancel }: { page?: Page; onSaved: () => voi
             placeholder="<h2>Section title</h2> <p>Paragraph…</p>"
           />
         </div>
-        <div className="flex gap-2">
-          <Button type="submit" size="sm" loading={loading}>{isEdit ? 'Save' : 'Create'}</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
-          {isEdit && <Button type="button" size="sm" variant="ghost" onClick={loadVersions}>Version history</Button>}
-        </div>
+        {isEdit && (
+          <div className="flex gap-2">
+            <Button type="button" size="sm" variant="ghost" onClick={loadVersions}>Version history</Button>
+          </div>
+        )}
         {versions && (
           <div className="mt-2 rounded-lg border border-border bg-surface p-3 text-xs">
             <p className="font-medium text-text mb-2">History ({versions.length})</p>
@@ -231,6 +248,6 @@ function PageForm({ page, onSaved, onCancel }: { page?: Page; onSaved: () => voi
           </div>
         )}
       </form>
-    </Card>
+    </Modal>
   );
 }

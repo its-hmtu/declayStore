@@ -3,8 +3,8 @@ import { statusTransitionError } from '@/modules/order/order.pricing';
 
 /**
  * M-23: nhắc lại luật chuyển trạng thái để không ai vô tình cho phép nhảy bậc.
- * 'shipped' KHÔNG nằm trong updateStatus (chỉ tạo vận đơn), nhưng transition
- * machine vẫn phải hợp lệ cho các bước còn lại.
+ * Admin nay đổi tay được sang 'shipped' (W-08 đã nới), nên luật tiến-một-chiều
+ * ở đây là lớp bảo vệ DUY NHẤT còn lại — đừng nới thêm.
  */
 describe('statusTransitionError (M-23)', () => {
   it('paid -> processing hợp lệ', () => {

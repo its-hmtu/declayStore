@@ -14,7 +14,7 @@ import { usePagination } from '@/lib/usePagination';
 import { formatPrice } from '@/lib/utils';
 import { orderLabel } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 
 const STATUS_VARIANT: Record<string, 'default' | 'success' | 'warning' | 'error' | 'info'> = {
   pending_payment: 'warning',
@@ -26,9 +26,11 @@ const STATUS_VARIANT: Record<string, 'default' | 'success' | 'warning' | 'error'
 };
 
 const STATUS_OPTS = ['pending_payment', 'paid', 'processing', 'shipped', 'delivered', 'returned', 'cancelled'];
-// Các trạng thái admin ĐỔI TAY được. 'shipped' KHÔNG có ở đây: đơn chỉ chuyển
-// sang shipped qua việc tạo vận đơn (mã + đơn vị VC), không phải đổi dropdown.
-const MANUAL_STATUS_OPTS = ['paid', 'processing', 'delivered', 'cancelled'];
+// Các trạng thái admin ĐỔI TAY được.
+// 'shipped' nay có mặt: trạng thái bên GHN chỉ tiến khi shipper thao tác thật,
+// nên nếu bắt buộc đi qua vận đơn thì đơn đã gửi đi vẫn đứng ở 'processing'.
+// Server vẫn chặn lùi trạng thái (statusTransitionError), nên mở ở đây là an toàn.
+const MANUAL_STATUS_OPTS = ['paid', 'processing', 'shipped', 'delivered', 'cancelled'];
 
 export default function AdminOrdersClient() {
   const [orders,  setOrders]  = useState<Order[]>([]);
@@ -252,14 +254,16 @@ export default function AdminOrdersClient() {
                   <td className="px-4 py-3 font-medium text-brand">{formatPrice(parseFloat(order.totalAmount))}</td>
                   <td className="px-4 py-3">
                     {MANUAL_STATUS_OPTS.includes(order.status) ? (
-                      <NativeSelect
-                        aria-label="Order status"
-                        value={order.status}
-                        onChange={(e) => updateStatus(order.id, e.target.value)}
-                        className="h-8 w-36 text-xs"
-                      >
-                        {MANUAL_STATUS_OPTS.map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
-                      </NativeSelect>
+                      <Select value={order.status} onValueChange={(v) => updateStatus(order.id, v)}>
+                        <SelectTrigger aria-label="Order status" className="h-8 w-36 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {MANUAL_STATUS_OPTS.map((s) => (
+                            <SelectItem key={s} value={s}>{s.replace('_', ' ')}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     ) : (
                       // shipped/returned/pending_payment: đặt bởi hệ thống, chỉ xem.
                       <span className="text-xs text-text-muted">{order.status.replace('_', ' ')}</span>
@@ -267,8 +271,6 @@ export default function AdminOrdersClient() {
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <Link href={`/admin/orders/${order.id}`} className="text-xs text-brand hover:underline">Manage</Link>
-                    <span className="text-text-faint mx-1.5">·</span>
-                    <Link href={`/orders/${order.id}`} target="_blank" className="text-xs text-text-muted hover:underline">View</Link>
                   </td>
                 </tr>
               ))

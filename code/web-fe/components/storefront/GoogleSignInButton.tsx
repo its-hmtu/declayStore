@@ -1,8 +1,12 @@
 'use client';
 
+import { useT } from '@/lib/i18n/LocaleProvider';
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
 
-export default function GoogleSignInButton({ label = 'Sign in with Google' }: { label?: string }) {
+export default function GoogleSignInButton({ label }: { label?: string }) {
+  const { t } = useT();
+
   function handleClick() {
     window.location.href = `${API_URL}/auth/google`;
   }
@@ -14,7 +18,7 @@ export default function GoogleSignInButton({ label = 'Sign in with Google' }: { 
       className="w-full flex items-center justify-center gap-3 px-4 py-2.5 border border-border rounded-lg bg-surface hover:bg-surface-alt transition-colors text-sm font-medium text-text"
     >
       <GoogleIcon />
-      {label}
+      {label ?? t('auth.googleSignIn')}
     </button>
   );
 }

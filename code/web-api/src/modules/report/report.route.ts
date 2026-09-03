@@ -10,6 +10,7 @@ export function createAdminReportRouter(): Router {
 
   router.use(adminProtect, requireRole('admin', 'super_admin'));
   router.get('/top-skus', controller.topSkus);
+  router.get('/daily-revenue', controller.dailyRevenue);
   router.get('/product-views', controller.productViews);
   router.get('/campaign-performance', controller.campaignPerformance);
   router.get('/recommendation-ctr', controller.recommendationCtr);

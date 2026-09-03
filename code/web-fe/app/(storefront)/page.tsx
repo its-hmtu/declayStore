@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { Hand, Sparkles, Truck } from 'lucide-react';
 import { productsApi, articlesApi, collectionsApi, homeCategoriesApi } from '@/lib/api';
 import { isEnabled } from '@/lib/features';
+import { getServerLocale } from '@/lib/i18n/server';
+import type { TranslationKey } from '@/lib/i18n/dictionaries';
 import BannerCarousel from '@/components/storefront/BannerCarousel';
 import RecommendedProducts from '@/components/storefront/RecommendedProducts';
 import CollectionCarousel from '@/components/storefront/CollectionCarousel';
@@ -14,14 +16,14 @@ const ROW_SIZE = 8;
 
 export const metadata: Metadata = {
   title: 'Declay Store',
-  description: 'Discover unique, handcrafted figures made with love.',
+  description: 'Khám phá những mẫu tượng thủ công độc bản, làm bằng cả tấm lòng.',
 };
 
-const PROCESS = [
-  { n: '001', title: 'Sculpted',  desc: 'Every figure begins as raw clay, shaped by hand in our studio.' },
-  { n: '002', title: 'Cast',      desc: 'Master pieces are cast in small, limited batches — never mass produced.' },
-  { n: '003', title: 'Painted',   desc: 'Each piece is hand-painted, so no two are ever exactly alike.' },
-  { n: '004', title: 'Shipped',   desc: 'Padded, insured, and sent to a home where it belongs.' },
+const PROCESS: { n: string; titleKey: TranslationKey; descKey: TranslationKey }[] = [
+  { n: '001', titleKey: 'home.process.sculpted.title', descKey: 'home.process.sculpted.desc' },
+  { n: '002', titleKey: 'home.process.cast.title', descKey: 'home.process.cast.desc' },
+  { n: '003', titleKey: 'home.process.painted.title', descKey: 'home.process.painted.desc' },
+  { n: '004', titleKey: 'home.process.shipped.title', descKey: 'home.process.shipped.desc' },
 ];
 
 const VALUES = [
@@ -31,6 +33,8 @@ const VALUES = [
 ];
 
 export default async function HomePage() {
+  const { t, locale } = await getServerLocale();
+  const dateLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
   /**
    * M-47: the home page is a stack of product rows. Every row is its own
    * `list()` call, which is why the API caches this route for 5 minutes — see
@@ -112,10 +116,10 @@ export default async function HomePage() {
           Order is deliberate: what's new first (the shop's own voice), then
           social proof, then the customer's own interests via categories. */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 divide-y divide-border">
-        <ProductRow title="Latest creations" href="/products?sort=newest" products={newest} />
-        <ProductRow title="Best sellers" href="/products?sort=best-sellers" products={bestSellers} />
+        <ProductRow title={t('sort.newest')} href="/products?sort=newest" products={newest} />
+        <ProductRow title={t('sort.bestSellers')} href="/products?sort=best-sellers" products={bestSellers} />
         {trendingIsDistinct && (
-          <ProductRow title="Trending now" href="/products?sort=trending" products={trending} />
+          <ProductRow title={t('sort.trending')} href="/products?sort=trending" products={trending} />
         )}
 
         {categoryRows.map(({ category, products: items }) => (
@@ -132,9 +136,9 @@ export default async function HomePage() {
       {collections.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-8">
           <div className="flex items-end justify-between mb-2">
-            <h2 className="text-3xl md:text-4xl font-display text-text">Collections</h2>
+            <h2 className="text-3xl md:text-4xl font-display text-text">{t('collection.exploreTitle')}</h2>
             <Link href="/collections" className="font-mono text-sm text-text-muted hover:text-text">
-              All collections &rarr;
+              {t('collection.viewAll')} &rarr;
             </Link>
           </div>
           {collections.map((collection, i) => (
@@ -153,7 +157,7 @@ export default async function HomePage() {
         <div className="aspect-[4/5] rounded-2xl overflow-hidden bg-accent-soft relative">
           <Image
             src="/studio-photo.jpg"
-            alt="Declay studio photo"
+            alt={t('home.studioPhotoAlt')}
             fill
             className="object-cover"
             sizes="(min-width: 768px) 40vw, 100vw"
@@ -162,22 +166,22 @@ export default async function HomePage() {
           <div className="absolute inset-0s opacity-100" />
         </div>
         <div>
-          <p className="eyebrow mb-3">How it’s made</p>
+          <p className="eyebrow mb-3">{t('home.madeEyebrow')}</p>
           <h2 className="text-3xl md:text-4xl font-display text-text mb-8">
-            Everything that goes into a Declay figure
+            {t('home.madeHeading')}
           </h2>
           <ul>
-            {PROCESS.map(({ n, title, desc }) => (
+            {PROCESS.map(({ n, titleKey, descKey }) => (
               <li key={n} className="flex gap-5 py-5 border-t border-border last:border-b">
                 <span className="font-mono text-xs text-text-faint pt-1 shrink-0">{n}</span>
                 <div>
-                  <p className="font-sans font-semibold text-text">{title}</p>
-                  <p className="font-serif text-sm text-text-muted mt-1">{desc}</p>
+                  <p className="font-sans font-semibold text-text">{t(titleKey)}</p>
+                  <p className="font-serif text-sm text-text-muted mt-1">{t(descKey)}</p>
                 </div>
               </li>
             ))}
           </ul>
-          <Link href="/blog" className="btn-ink mt-8">About Us</Link>
+          <Link href="/blog" className="btn-ink mt-8">{t('home.aboutUs')}</Link>
         </div>
       </section>
 
@@ -204,9 +208,9 @@ export default async function HomePage() {
       {articles.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 py-20">
           <div className="flex items-end justify-between mb-8">
-            <h2 className="text-3xl md:text-4xl font-display text-text">From the journal</h2>
+            <h2 className="text-3xl md:text-4xl font-display text-text">{t('home.journalTitle')}</h2>
             <Link href="/blog" className="font-mono text-sm text-text-muted hover:text-text">
-              View all articles &rarr;
+              {t('home.viewAllArticles')} &rarr;
             </Link>
           </div>
           <div className="grid md:grid-cols-3 gap-7">
@@ -214,7 +218,7 @@ export default async function HomePage() {
               <Link key={article.id} href={`/blog/${article.slug}`} className="group block">
                 <div className="aspect-video rounded-xl bg-surface-alt border border-border overflow-hidden mb-3" />
                 <p className="eyebrow mb-1.5">
-                  {new Date(article.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  {new Date(article.createdAt).toLocaleDateString(dateLocale, { month: 'short', day: 'numeric', year: 'numeric' })}
                 </p>
                 <h3 className="font-sans font-semibold text-text group-hover:underline decoration-1 underline-offset-2 line-clamp-2">
                   {article.title}
@@ -232,10 +236,10 @@ export default async function HomePage() {
       <section className="bg-surface-alt">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center">
           <h2 className="text-3xl md:text-4xl font-display text-text">
-            Ready to find your figure?
+            {t('home.ctaHeading')}
           </h2>
           <div className="mt-7 flex justify-center">
-            <Link href="/products" className="btn-ink">Browse the collection</Link>
+            <Link href="/products" className="btn-ink">{t('home.ctaButton')}</Link>
           </div>
         </div>
       </section>

@@ -106,3 +106,112 @@ export function periodStart(period: string, now: Date = new Date()): Date | null
   if (days === null) return null; // 'all'
   return new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
 }
+
+/**
+ * M-52: one row per calendar day.
+ *
+ * `topSkus` answers "what sells"; this answers "when". A single 30-day total
+ * hides the shape of the month — a shop that took everything in one campaign week
+ * and a shop that sold steadily look identical in the headline figure, and only
+ * one of them has a working baseline.
+ */
+export interface DailySalesRow {
+  /** `YYYY-MM-DD` in shop-local time. */
+  date: string;
+  revenue: number;
+  orderCount: number;
+  unitsSold: number;
+}
+
+export interface DailySalesReport {
+  period: string;
+  from: string | null;
+  to: string;
+  rows: DailySalesRow[];
+  totals: {
+    revenue: number;
+    orderCount: number;
+    unitsSold: number;
+    /** Days in the range, including the ones with no sales. */
+    dayCount: number;
+    /** Revenue ÷ dayCount. Averaging over sold-days only would flatter a quiet month. */
+    averageDailyRevenue: number;
+    /** Revenue ÷ orderCount, the number that moves with basket size. */
+    averageOrderValue: number;
+  };
+  best: DailySalesRow | null;
+}
+
+/** `YYYY-MM-DD` for a Date already expressed in the target zone. */
+function isoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Every date from `from` to `to` inclusive, as `YYYY-MM-DD`. */
+export function eachDay(from: string, to: string): string[] {
+  const out: string[] = [];
+  const cursor = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  if (Number.isNaN(cursor.getTime()) || Number.isNaN(end.getTime())) return out;
+
+  // A guard, not a policy: a malformed range must not spin forever.
+  for (let i = 0; cursor <= end && i < 3660; i++) {
+    out.push(isoDate(cursor));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return out;
+}
+
+/**
+ * Turn sparse query results into a continuous series.
+ *
+ * Days with no sales must appear as zero rather than be skipped. A chart that
+ * simply joins the days that had orders draws a flat line across a dead week and
+ * reads as steady trade — the opposite of what happened.
+ */
+export function buildDailySeries(
+  rows: DailySalesRow[],
+  range: { from: string; to: string },
+  period = 'custom',
+): DailySalesReport {
+  const bySales = new Map(rows.map((r) => [r.date, r]));
+  const days = eachDay(range.from, range.to);
+
+  const filled: DailySalesRow[] = days.map((date) => {
+    const hit = bySales.get(date);
+    return {
+      date,
+      revenue: round2(hit?.revenue ?? 0),
+      orderCount: hit?.orderCount ?? 0,
+      unitsSold: hit?.unitsSold ?? 0,
+    };
+  });
+
+  const revenue = round2(filled.reduce((s, r) => s + r.revenue, 0));
+  const orderCount = filled.reduce((s, r) => s + r.orderCount, 0);
+  const unitsSold = filled.reduce((s, r) => s + r.unitsSold, 0);
+  const dayCount = filled.length;
+
+  // Only a day that actually sold something can be the best one — otherwise an
+  // all-zero range would nominate an arbitrary empty day.
+  const best = filled.reduce<DailySalesRow | null>(
+    (top, row) => (row.revenue > 0 && (!top || row.revenue > top.revenue) ? row : top),
+    null,
+  );
+
+  return {
+    period,
+    from: range.from,
+    to: range.to,
+    rows: filled,
+    totals: {
+      revenue,
+      orderCount,
+      unitsSold,
+      dayCount,
+      averageDailyRevenue: dayCount > 0 ? round2(revenue / dayCount) : 0,
+      averageOrderValue: orderCount > 0 ? round2(revenue / orderCount) : 0,
+    },
+    best,
+  };
+}

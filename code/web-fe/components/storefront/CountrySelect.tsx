@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { COUNTRY_CODES, type CountryCode } from '@/lib/countryCodes';
+import { useT } from '@/lib/i18n/LocaleProvider';
 
 // Real flag images (Windows does not render flag emoji). Served from flagcdn.
 function flagUrl(iso: string, retina = false): string {
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export default function CountrySelect({ value, onChange }: Props) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -30,7 +32,7 @@ export default function CountrySelect({ value, onChange }: Props) {
     <div ref={ref} className="relative shrink-0">
       <button
         type="button" onClick={() => setOpen((o) => !o)}
-        aria-haspopup="listbox" aria-expanded={open} aria-label="Select country dial code"
+        aria-haspopup="listbox" aria-expanded={open} aria-label={t('countrySelect.ariaLabel')}
         className="flex items-center gap-1.5 px-2.5 py-2.5 border border-border rounded-lg bg-surface text-text focus:outline-none focus:border-brand"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}

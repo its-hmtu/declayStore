@@ -40,7 +40,8 @@ function statusColor(status: string): { className?: string; style?: CSSPropertie
  *   - Từng dòng sản phẩm: ảnh + tên (phân loại) + "số lượng × đơn giá".
  */
 export default function OrdersSection() {
-  const { t } = useT();
+  const { t, locale } = useT();
+  const dateLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<Filter>('all');
@@ -113,7 +114,7 @@ export default function OrdersSection() {
                   <div className="text-text-muted">
                     {t('orders.orderDate')}:{' '}
                     <span className="font-medium text-text">
-                      {new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(order.createdAt))}
+                      {new Intl.DateTimeFormat(dateLocale, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(order.createdAt))}
                     </span>
                     <span className="mx-2 text-border-strong">·</span>
                     <span className={tone.className} style={tone.style}>{t(`status.${order.status}`)}</span>

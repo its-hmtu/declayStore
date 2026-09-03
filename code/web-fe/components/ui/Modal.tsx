@@ -9,9 +9,12 @@ interface Props {
   title?: string;
   children: React.ReactNode;
   className?: string;
+  /** Localised label for the close button. Passed in rather than translated
+   *  here so this primitive stays independent of the i18n provider. */
+  closeLabel?: string;
 }
 
-export default function Modal({ open, onClose, title, children, className = '' }: Props) {
+export default function Modal({ open, onClose, title, children, className = '', closeLabel = 'Close' }: Props) {
   // Close on Escape and lock body scroll while open
   useEffect(() => {
     if (!open) return;
@@ -44,7 +47,7 @@ export default function Modal({ open, onClose, title, children, className = '' }
           <button
             onClick={onClose}
             className="p-1.5 -mr-1.5 text-text-faint hover:text-text transition-colors"
-            aria-label="Close"
+            aria-label={closeLabel}
           >
             <X size={18} />
           </button>

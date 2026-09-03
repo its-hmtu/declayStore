@@ -350,7 +350,11 @@ export const ghnApi = {
       options: {
         serviceId: number; serviceTypeId: number;
         name: string; description: string;
-        feeVnd: number; freeShipping: boolean;
+        /** Số khách trả. Với chính sách miễn phí hiện tại luôn là 0. */
+        feeVnd: number;
+        /** Cước GHN — hiện gạch ngang cạnh chữ "Miễn phí". */
+        carrierFeeVnd: number;
+        freeShipping: boolean;
         leadtimeAt: number | null; leadtimeDays: number | null;
       }[];
     }>('/shipping/ghn/quote-options', payload),
@@ -505,6 +509,9 @@ export const adminReportsApi = {
     api.get<import('./types').TopSkuReport>(`/admin/reports/top-skus?period=${period}&limit=${limit}`, { token }),
   productViews: (token: string, limit = 20) =>
     api.get<import('./types').ProductViewRow[]>(`/admin/reports/product-views?limit=${limit}`, { token }),
+  /** M-52: revenue broken down by calendar day. */
+  dailyRevenue: (token: string, period = '30d') =>
+    api.get<import('./types').DailySalesReport>(`/admin/reports/daily-revenue?period=${period}`, { token }),
 };
 
 export const adminCampaignsApi = {
@@ -595,8 +602,9 @@ export const adminShipmentApi = {
   update: (token: string, orderId: number, data: unknown) => api.put<import('./types').Shipment>(`/admin/orders/${orderId}/shipment`, data, { token }),
   createViaProvider: (token: string, orderId: number) => api.post<import('./types').Shipment>(`/admin/orders/${orderId}/shipment/provider`, {}, { token }),
   createGhn: (token: string, orderId: number) => api.post<import('./types').Shipment>(`/admin/orders/${orderId}/shipment/ghn`, {}, { token }),
+  cancelGhn: (token: string, orderId: number) => api.post<import('./types').Shipment>(`/admin/orders/${orderId}/shipment/ghn/cancel`, {}, { token }),
+  /** Đã gỡ khỏi giao diện — job nền tự đồng bộ. Giữ lại để gọi tay khi cần gỡ rối. */
   syncGhn: (token: string, orderId: number) => api.post<{ synced: boolean; ghnStatus: string | null }>(`/admin/orders/${orderId}/shipment/ghn/sync`, {}, { token }),
-  simulate: (token: string, orderId: number, status: string) => api.post<import('./types').Shipment>(`/admin/orders/${orderId}/shipment/simulate`, { status }, { token }),
   remove: (token: string, orderId: number) => api.delete<void>(`/admin/orders/${orderId}/shipment`, { token }),
 };
 

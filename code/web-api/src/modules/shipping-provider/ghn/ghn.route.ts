@@ -84,7 +84,13 @@ export function createGhnRouter(): Router {
       return sum + price * item.quantity;
     }, 0);
 
-    const quote = await service.quote({ districtId, wardCode, items, subtotalVnd });
+    // Khai giá bảo hiểm bằng giá trị hàng — GIỐNG lúc tạo vận đơn, nếu không
+    // cước báo ra sẽ thiếu `insurance_fee`. `cod_value` chưa biết ở bước này
+    // (khách chọn phương thức thanh toán sau), nên đây là ước lượng cho đơn trả
+    // trước; `createCheckout` mới chốt con số lưu vào đơn.
+    const quote = await service.quote({
+      districtId, wardCode, items, subtotalVnd, insuranceValueVnd: subtotalVnd,
+    });
     // debugMessage (thông điệp lỗi gốc từ GHN) chỉ lộ ngoài production để hỗ trợ
     // gỡ rối; ở production giấu đi để không phơi chi tiết nội bộ cho khách.
     const safe = config.server.env === 'production'
@@ -131,7 +137,9 @@ export function createGhnRouter(): Router {
       return sum + price * item.quantity;
     }, 0);
 
-    const result = await service.quoteOptions({ districtId, wardCode, items, subtotalVnd });
+    const result = await service.quoteOptions({
+      districtId, wardCode, items, subtotalVnd, insuranceValueVnd: subtotalVnd,
+    });
     const safe = config.server.env === 'production'
       ? (({ debugMessage, ...rest }) => rest)(result)
       : result;

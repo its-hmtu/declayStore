@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "incremental": false },
+  "include": [
+    "next-env.d.ts",
+    "lib/**/*.ts",
+    "components/**/*.tsx",
+    "app/admin/(protected)/discounts/**/*.tsx",
+    "app/admin/(protected)/jobs/**/*.tsx",
+    "app/admin/(protected)/pages/**/*.tsx",
+    "app/admin/(protected)/shipping-methods/**/*.tsx",
+    "app/admin/(protected)/users/**/*.tsx"
+  ],
+  "exclude": ["node_modules"]
+}
